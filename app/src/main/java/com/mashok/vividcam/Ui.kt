@@ -154,4 +154,4 @@ fun Context.title(text: String) = TextView(this).apply {
     gravity = Gravity.CENTER; setPadding(dp(8), dp(24), dp(8), dp(16))
 }
 
-fun View.lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
+fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
