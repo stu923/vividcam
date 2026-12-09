@@ -93,6 +93,19 @@ object PhotoPipeline {
         out[0] = r; out[1] = g; out[2] = b
     }
 
+    const val LUT_N = 33
+
+    fun buildLut(p: Params, gain: Float): FloatArray {
+        val lut = FloatArray(LUT_N * LUT_N * LUT_N * 3)
+        val out = FloatArray(3); val S = (LUT_N - 1).toFloat()
+        var k = 0
+        for (b in 0 until LUT_N) for (g in 0 until LUT_N) for (r in 0 until LUT_N) {
+            color(r / S, g / S, b / S, p, gain, out)
+            lut[k++] = out[0]; lut[k++] = out[1]; lut[k++] = out[2]
+        }
+        return lut
+    }
+
     fun autoGain(px: IntArray, amount: Float): Float {
         if (amount <= 0f) return 1f
         val hist = IntArray(256)
@@ -116,11 +129,27 @@ object PhotoPipeline {
         src.getPixels(px, 0, w, 0, 0, w, h)
         val gain = autoGain(px, p.g(P.AUTO_LIGHT))
         val R = FloatArray(n); val G = FloatArray(n); val B = FloatArray(n)
-        val out = FloatArray(3)
+        // Colour part baked into a 33x33x33 table once, then looked up per pixel (fast)
+        val lut = buildLut(p, gain)
+        val S = LUT_N - 1
         for (i in 0 until n) {
             val c = px[i]
-            color(((c shr 16) and 255) / 255f, ((c shr 8) and 255) / 255f, (c and 255) / 255f, p, gain, out)
-            R[i] = out[0]; G[i] = out[1]; B[i] = out[2]
+            val fr = ((c shr 16) and 255) * S / 255f; val fg = ((c shr 8) and 255) * S / 255f; val fb = (c and 255) * S / 255f
+            val r0 = min(fr.toInt(), S - 1); val g0 = min(fg.toInt(), S - 1); val b0 = min(fb.toInt(), S - 1)
+            val dr = fr - r0; val dg = fg - g0; val db = fb - b0
+            val N = LUT_N
+            val i000 = ((b0 * N + g0) * N + r0) * 3
+            val sx = 3; val sy = N * 3; val sz = N * N * 3
+            val w000 = (1 - dr) * (1 - dg) * (1 - db); val w100 = dr * (1 - dg) * (1 - db)
+            val w010 = (1 - dr) * dg * (1 - db); val w110 = dr * dg * (1 - db)
+            val w001 = (1 - dr) * (1 - dg) * db; val w101 = dr * (1 - dg) * db
+            val w011 = (1 - dr) * dg * db; val w111 = dr * dg * db
+            for (ch in 0..2) {
+                val o = i000 + ch
+                val v = lut[o] * w000 + lut[o + sx] * w100 + lut[o + sy] * w010 + lut[o + sx + sy] * w110 +
+                    lut[o + sz] * w001 + lut[o + sx + sz] * w101 + lut[o + sy + sz] * w011 + lut[o + sx + sy + sz] * w111
+                when (ch) { 0 -> R[i] = v; 1 -> G[i] = v; else -> B[i] = v }
+            }
         }
 
         val big = max(w, h)

@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
 class PhotoEditorActivity : ComponentActivity() {
+    companion object { const val PREVIEW = 900 }
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val generation = AtomicInteger()
@@ -34,35 +36,33 @@ class PhotoEditorActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         uri = intent.data ?: run { finish(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
-        image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.BG) }
+        root.addView(topBar("Photo", { finish() }, "Save") { save() })
+        val frame = FrameLayout(this).apply { setBackgroundColor(Theme.BG) }
+        image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         image.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> preview?.let { image.setImageBitmap(it) }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> shown?.let { image.setImageBitmap(it) }
+                MotionEvent.ACTION_DOWN -> preview?.let { image.setImageBitmap(it); status.text = "Original" }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> shown?.let { image.setImageBitmap(it); status.text = "Edited" }
             }
             true
         }
-        status = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 12f; setPadding(dp(10), dp(4), dp(10), dp(4)) }
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(button("Reset to Shop") { panel?.setParams(Presets.default()) }, lp(0, dp(48), 1f))
-        actions.addView(button("💾 Save photo") { save() }.apply { setBackgroundColor(Color.parseColor("#2E7D32")) }, lp(0, dp(48), 1f))
-
-        root.addView(image, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.1f))
-        root.addView(status)
-        root.addView(actions)
+        status = overlayLabel()
+        frame.addView(image, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        frame.addView(status)
+        root.addView(frame, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.15f))
         setContentView(root)
 
         status.text = "Loading…"
         worker.execute {
-            val bmp = runCatching { loadBitmap(uri, 1280) }.getOrNull()
+            val bmp = runCatching { loadBitmap(uri, PREVIEW) }.getOrNull()
             main.post {
                 if (bmp == null) { toast("Could not open this photo"); finish(); return@post }
                 preview = bmp
-                val p = ControlsPanel(this, Presets.default()) { render(it) }
+                image.setImageBitmap(bmp)
+                val p = ControlsPanel(this, Presets.start(this)) { render(it) }
                 panel = p
                 root.addView(p, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-                render(p.params)
             }
         }
     }
@@ -71,14 +71,13 @@ class PhotoEditorActivity : ComponentActivity() {
         val src = preview ?: return
         val gen = generation.incrementAndGet()
         val snap = p.copy()
-        status.text = "Updating…"
         worker.execute {
             if (gen != generation.get()) return@execute
             val out = PhotoPipeline.process(src, snap)
             main.post {
                 if (gen == generation.get()) {
                     shown = out; image.setImageBitmap(out)
-                    status.text = "Hold the picture to compare with the original"
+                    status.text = "Hold to compare"
                 }
             }
         }

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -26,7 +27,7 @@ import java.io.File
 
 @OptIn(UnstableApi::class)
 class VideoEditorActivity : ComponentActivity() {
-    @Volatile private var current: Params = Presets.default().also { it[P.AUTO_LIGHT] = 0f }
+    @Volatile private var current: Params = Params()
     private var player: ExoPlayer? = null
     private var transformer: Transformer? = null
     private lateinit var status: TextView
@@ -37,8 +38,10 @@ class VideoEditorActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         uri = intent.data ?: run { finish(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
-        val view = PlayerView(this)
+        current = Presets.start(this)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.BG) }
+        root.addView(topBar("Video", { finish() }, "Export") { export() })
+        val view = PlayerView(this).apply { setShutterBackgroundColor(Theme.BG) }
         val exo = ExoPlayer.Builder(this).build()
         player = exo
         exo.setVideoEffects(listOf<Effect>(CineEffect { current }))
@@ -47,18 +50,11 @@ class VideoEditorActivity : ComponentActivity() {
         exo.prepare()
         exo.play()
         view.player = exo
-
-        status = TextView(this).apply {
-            setTextColor(Color.LTGRAY); textSize = 12f; setPadding(dp(10), dp(4), dp(10), dp(4))
-            text = "Live preview. Pause the video to fine-tune on one frame."
-        }
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(button("Reset to Shop") { panel?.setParams(Presets.default().also { it[P.AUTO_LIGHT] = 0f }) }, lp(0, dp(48), 1f))
-        actions.addView(button("💾 Export video") { export() }.apply { setBackgroundColor(Color.parseColor("#2E7D32")) }, lp(0, dp(48), 1f))
-
-        root.addView(view, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.1f))
-        root.addView(status)
-        root.addView(actions)
+        val frame = FrameLayout(this)
+        frame.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        status = overlayLabel().apply { text = "Live preview" }
+        frame.addView(status)
+        root.addView(frame, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.15f))
         val p = ControlsPanel(this, current) { newParams ->
             current = newParams.copy()
             val pl = player

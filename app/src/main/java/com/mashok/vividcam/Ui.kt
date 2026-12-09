@@ -3,14 +3,16 @@ package com.mashok.vividcam
 import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -20,70 +22,109 @@ import android.widget.Toast
 import java.io.File
 import java.io.OutputStream
 
+object Theme {
+    val BG = Color.parseColor("#0A0A0C")
+    val PANEL = Color.parseColor("#141418")
+    val CHIP = Color.parseColor("#22222A")
+    val ACCENT = Color.parseColor("#F5C542")
+    val TEXT = Color.parseColor("#EDEDED")
+    val DIM = Color.parseColor("#8A8A94")
+}
+
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-fun Context.button(text: String, onClick: () -> Unit) = Button(this).apply {
+fun Context.rounded(color: Int, radiusDp: Int = 22) = GradientDrawable().apply {
+    setColor(color); cornerRadius = dp(radiusDp).toFloat()
+}
+
+fun Context.button(text: String, onClick: () -> Unit) = TextView(this).apply {
     this.text = text
-    isAllCaps = false
-    setTextColor(Color.WHITE)
-    setBackgroundColor(Color.parseColor("#2A2A2E"))
+    setTextColor(Theme.TEXT); textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+    gravity = Gravity.CENTER
+    background = rounded(Theme.CHIP, 14)
+    setPadding(dp(16), dp(10), dp(16), dp(10))
+    isClickable = true
     setOnClickListener { onClick() }
 }
 
-/** Presets row + all sliders. Calls onChange whenever the look changes. */
+fun Context.chip(text: String, selected: Boolean, onClick: () -> Unit) = TextView(this).apply {
+    this.text = text
+    textSize = 13f
+    setTextColor(if (selected) Color.BLACK else Theme.TEXT)
+    typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    background = rounded(if (selected) Theme.ACCENT else Theme.CHIP)
+    setPadding(dp(14), dp(8), dp(14), dp(8))
+    setOnClickListener { onClick() }
+}
+
+/** Tabs (Looks + sections) and the sliders of the selected tab. */
 class ControlsPanel(ctx: Context, initial: Params, private val onChange: (Params) -> Unit) : LinearLayout(ctx) {
     var params: Params = initial.copy()
         private set
     private val bars = HashMap<P, SeekBar>()
-    private val labels = HashMap<P, TextView>()
+    private val values = HashMap<P, TextView>()
     private var silent = false
-    private val presetRow = LinearLayout(ctx).apply { orientation = HORIZONTAL }
+    private var selectedLook: String? = null
+    private val tabRow = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(ctx.dp(8), 0, ctx.dp(8), 0) }
+    private val sliderBox = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(ctx.dp(18), ctx.dp(4), ctx.dp(18), ctx.dp(24)) }
+    private val sectionViews = LinkedHashMap<String, MutableList<View>>()
+    private val tabs = listOf("Looks") + P.values().map { it.section }.distinct()
+    private var tab = "Looks"
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(Color.parseColor("#111114"))
-        addView(HorizontalScrollView(ctx).apply { addView(presetRow) })
-        rebuildPresets()
+        setBackgroundColor(Theme.PANEL)
+        addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(tabRow) },
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(8) })
 
-        val list = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(ctx.dp(12), 0, ctx.dp(12), ctx.dp(24)) }
-        var section = ""
         for (p in P.values()) {
-            if (p.section != section) {
-                section = p.section
-                list.addView(TextView(ctx).apply {
-                    text = section.uppercase()
-                    setTextColor(Color.parseColor("#F5C542")); typeface = Typeface.DEFAULT_BOLD
-                    setPadding(0, ctx.dp(14), 0, ctx.dp(2))
-                })
+            val label = TextView(ctx).apply { text = p.label; setTextColor(Theme.TEXT); textSize = 14f }
+            val value = TextView(ctx).apply { setTextColor(Theme.ACCENT); textSize = 14f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.END }
+            val head = LinearLayout(ctx).apply {
+                orientation = HORIZONTAL
+                addView(label, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                addView(value)
+                setPadding(0, ctx.dp(12), 0, 0)
             }
-            val label = TextView(ctx).apply { setTextColor(Color.LTGRAY); textSize = 13f }
             val bar = SeekBar(ctx).apply {
                 max = p.max - p.min
+                progressTintList = ColorStateList.valueOf(Theme.ACCENT)
+                thumbTintList = ColorStateList.valueOf(Theme.ACCENT)
+                progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#3A3A44"))
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
                         params[p] = (progress + p.min).toFloat()
-                        updateLabel(p)
+                        value.text = params[p].toInt().toString()
+                        if (fromUser) selectedLook = null
                         if (!silent) onChange(params)
                     }
                     override fun onStartTrackingTouch(sb: SeekBar) {}
                     override fun onStopTrackingTouch(sb: SeekBar) {}
                 })
             }
-            // double-tap a label to reset that slider to 0
-            label.setOnLongClickListener { setValue(p, if (p == P.VIVID) 100f else 0f); true }
-            labels[p] = label; bars[p] = bar
-            list.addView(label); list.addView(bar)
+            head.setOnLongClickListener { bar.progress = (if (p == P.VIVID) 100 else 0) - p.min; true }
+            values[p] = value; bars[p] = bar
+            sectionViews.getOrPut(p.section) { mutableListOf() }.apply { add(head); add(bar) }
         }
-        addView(ScrollView(ctx).apply { addView(list) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(ScrollView(ctx).apply { addView(sliderBox) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+
+        buildTabs()
         setParams(initial)
+        showTab(tab)
     }
 
-    private fun updateLabel(p: P) {
-        labels[p]?.text = "${p.label}:  ${params[p].toInt()}"
+    private fun buildTabs() {
+        tabRow.removeAllViews()
+        tabs.forEach { t ->
+            tabRow.addView(context.chip(t, t == tab) { tab = t; buildTabs(); showTab(t) },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { setMargins(context.dp(4), context.dp(4), context.dp(4), context.dp(4)) })
+        }
     }
 
-    private fun setValue(p: P, v: Float) {
-        bars[p]?.progress = (v - p.min).toInt()
+    private fun showTab(t: String) {
+        sliderBox.removeAllViews()
+        if (t == "Looks") { buildLooks(); return }
+        sectionViews[t]?.forEach { v -> (v.parent as? LinearLayout)?.removeView(v); sliderBox.addView(v) }
     }
 
     fun setParams(p: Params) {
@@ -91,32 +132,61 @@ class ControlsPanel(ctx: Context, initial: Params, private val onChange: (Params
         params = p.copy()
         for (k in P.values()) {
             bars[k]?.progress = (p[k] - k.min).toInt().coerceIn(0, k.max - k.min)
-            updateLabel(k)
+            values[k]?.text = p[k].toInt().toString()
         }
         silent = false
         onChange(params)
     }
 
-    fun rebuildPresets() {
-        presetRow.removeAllViews()
-        val ctx = context
-        Presets.all(ctx).forEach { (name, p) ->
-            presetRow.addView(ctx.button(name) { setParams(p) }.apply {
-                setPadding(ctx.dp(14), 0, ctx.dp(14), 0)
-            }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.dp(44)).apply { setMargins(ctx.dp(4), ctx.dp(6), 0, ctx.dp(6)) })
+    private fun buildLooks() {
+        val all = Presets.all(context)
+        val names = all.keys.toList() + "+ Save my look"
+        var row: LinearLayout? = null
+        names.forEachIndexed { i, name ->
+            if (i % 3 == 0) { row = LinearLayout(context).apply { orientation = HORIZONTAL }; sliderBox.addView(row) }
+            val v = if (name == "+ Save my look") context.chip(name, false) { askSave() }.apply { background = context.rounded(Color.parseColor("#2B3A8F")) }
+            else context.chip(name, name == selectedLook) { setParams(all[name]!!); selectedLook = name; showTab("Looks") }
+            v.gravity = Gravity.CENTER
+            row!!.addView(v, LayoutParams(0, context.dp(46), 1f).apply { setMargins(context.dp(4), context.dp(4), context.dp(4), context.dp(4)) })
         }
-        presetRow.addView(ctx.button("+ Save my look") { askSave() }.apply { setBackgroundColor(Color.parseColor("#3D5AFE")) },
-            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.dp(44)).apply { setMargins(ctx.dp(4), ctx.dp(6), ctx.dp(4), ctx.dp(6)) })
+        val pad = (3 - names.size % 3) % 3
+        repeat(pad) { row!!.addView(View(context), LayoutParams(0, 1, 1f)) }
+        sliderBox.addView(TextView(context).apply {
+            text = "Pick a look, then fine-tune it in the other tabs.\nHold the picture to compare with the original. Long-press a slider name to reset it."
+            setTextColor(Theme.DIM); textSize = 12f; setPadding(context.dp(4), context.dp(12), 0, 0)
+        })
     }
 
     private fun askSave() {
-        val input = EditText(context).apply { hint = "Preset name" }
+        val input = EditText(context).apply { hint = "Name for this look" }
         AlertDialog.Builder(context).setTitle("Save this look").setView(input)
             .setPositiveButton("Save") { _, _ ->
                 val n = input.text.toString().trim()
-                if (n.isNotEmpty()) { Presets.save(context, n, params); rebuildPresets() }
+                if (n.isNotEmpty()) { Presets.save(context, n, params); showTab("Looks") }
             }.setNegativeButton("Cancel", null).show()
     }
+}
+
+/** Top bar: back, title, primary action. */
+fun Context.topBar(title: String, onBack: () -> Unit, actionText: String, onAction: () -> Unit) = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+    setBackgroundColor(Theme.BG)
+    setPadding(dp(8), dp(8), dp(8), dp(8))
+    addView(button("‹") { onBack() }.apply { textSize = 22f; setPadding(dp(16), 0, dp(16), dp(2)) },
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)))
+    addView(TextView(context).apply { text = title; setTextColor(Theme.TEXT); textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setPadding(dp(14), 0, 0, 0) },
+        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    addView(button(actionText) { onAction() }.apply { background = rounded(Theme.ACCENT, 14); setTextColor(Color.BLACK) },
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)))
+}
+
+fun Context.overlayLabel() = TextView(this).apply {
+    setTextColor(Color.WHITE); textSize = 12f
+    background = rounded(Color.parseColor("#99000000"), 10)
+    setPadding(dp(10), dp(4), dp(10), dp(4))
+    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+        Gravity.TOP or Gravity.START).apply { setMargins(dp(10), dp(10), 0, 0) }
 }
 
 object Store {
@@ -150,8 +220,8 @@ object Store {
 fun Context.toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
 fun Context.title(text: String) = TextView(this).apply {
-    this.text = text; setTextColor(Color.WHITE); textSize = 22f; typeface = Typeface.DEFAULT_BOLD
-    gravity = Gravity.CENTER; setPadding(dp(8), dp(24), dp(8), dp(16))
+    this.text = text; setTextColor(Theme.TEXT); textSize = 30f; typeface = Typeface.DEFAULT_BOLD
+    setPadding(dp(4), dp(28), dp(4), dp(4))
 }
 
 fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)

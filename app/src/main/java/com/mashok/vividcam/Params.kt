@@ -57,6 +57,7 @@ class Params(val v: FloatArray = FloatArray(P.values().size)) {
 object Presets {
     /** Built-in looks. "Shop" is the default (closest to Mashok's iPhone reference). */
     val builtIn: LinkedHashMap<String, Params> = linkedMapOf(
+        "Original" to Params(),
         "Shop (default)" to Params.of(mapOf(
             P.EXPOSURE to -7, P.BRILLIANCE to 54, P.HIGHLIGHTS to -86, P.SHADOWS to -100, P.CONTRAST to -19,
             P.BRIGHTNESS to 21, P.BLACK_POINT to 3, P.SATURATION to 40, P.VIBRANCE to 19, P.WARMTH to -22,
@@ -117,7 +118,14 @@ object Presets {
         return m
     }
 
-    fun default(): Params = builtIn.values.first().copy()
+    fun default(): Params = builtIn["Shop (default)"]!!.copy()
+    fun original(): Params = Params()
+
+    /** Start mode chosen on the home screen: true = start with no filter (edit from scratch). */
+    fun startFromScratch(ctx: Context) = ctx.getSharedPreferences("vividcam_settings", Context.MODE_PRIVATE).getBoolean("scratch", false)
+    fun setStartFromScratch(ctx: Context, v: Boolean) =
+        ctx.getSharedPreferences("vividcam_settings", Context.MODE_PRIVATE).edit().putBoolean("scratch", v).apply()
+    fun start(ctx: Context): Params = if (startFromScratch(ctx)) original() else default()
 }
 
 /** Constants of the Vivid filter, measured from Mashok's iPhone screenshots. */
