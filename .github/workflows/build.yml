@@ -18,14 +18,14 @@ jobs:
           gradle-version: "8.9"
       - name: Download free on-phone AI models
         run: |
-          mkdir -p app/src/main/assets
-          curl -fL -o app/src/main/assets/selfie_multiclass.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
-          curl -fL -o app/src/main/assets/deeplab_v3.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite
-          ls -la app/src/main/assets
+          mkdir -p app/src/full/assets
+          curl -fL -o app/src/full/assets/selfie_multiclass.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+          curl -fL -o app/src/full/assets/deeplab_v3.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite
+          ls -la app/src/full/assets
       - name: Build
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon 2>&1 | tee build.log
+          gradle assembleFullRelease assembleLiteRelease --no-daemon 2>&1 | tee build.log
       - name: Publish build log (on failure)
         if: failure()
         uses: softprops/action-gh-release@v2
@@ -36,17 +36,19 @@ jobs:
           files: build.log
       - name: Rename and verify APK
         run: |
-          cp app/build/outputs/apk/release/app-release.apk VividCam.apk
+          cp app/build/outputs/apk/full/release/app-full-release.apk VividCam-Full.apk
+          cp app/build/outputs/apk/lite/release/app-lite-release.apk VividCam-Lite.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $BT/apksigner verify --verbose VividCam.apk | head -5
-          $BT/aapt2 dump badging VividCam.apk | head -3
+          for f in VividCam-Full.apk VividCam-Lite.apk; do $BT/apksigner verify --verbose $f | head -4; $BT/aapt2 dump badging $f | head -2; done
       - uses: actions/upload-artifact@v4
         with:
           name: VividCam-apk
-          path: VividCam.apk
+          path: VividCam-*.apk
       - name: Publish download
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: VividCam build ${{ github.run_number }}
-          files: VividCam.apk
+          files: |
+            VividCam-Full.apk
+            VividCam-Lite.apk

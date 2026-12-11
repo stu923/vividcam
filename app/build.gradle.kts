@@ -34,6 +34,12 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     lint { abortOnError = false; checkReleaseBuilds = false }
+    buildFeatures { buildConfig = true }
+    flavorDimensions += "ai"
+    productFlavors {
+        create("full") { dimension = "ai" }
+        create("lite") { dimension = "ai" }
+    }
     androidResources { noCompress += "tflite" }
 }
 dependencies {
@@ -46,5 +52,5 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
-    implementation("com.google.mediapipe:tasks-vision:0.10.14")
+    add("fullImplementation", "com.google.mediapipe:tasks-vision:0.10.14")
 }

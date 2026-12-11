@@ -61,11 +61,12 @@ class PhotoEditorActivity : ComponentActivity() {
                 if (bmp == null) { toast("Could not open this photo"); finish(); return@post }
                 preview = bmp
                 image.setImageBitmap(bmp)
-                val p = ControlsPanel(this, Presets.start(this)) { render(it) }
+                val lite = BuildConfig.FLAVOR == "lite"
+                val p = ControlsPanel(this, Presets.start(this), if (lite) setOf("Subject", "Background") else emptySet()) { render(it) }
                 panel = p
                 root.addView(p, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
                 // find subject / face / hair / clothes / background with the on-phone AI
-                worker.execute {
+                if (!lite) worker.execute {
                     val m = Segmenter.run(this, bmp)
                     masks = m
                     main.post {
