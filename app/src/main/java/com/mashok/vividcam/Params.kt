@@ -6,6 +6,7 @@ import org.json.JSONObject
 /** Every adjustable control. Values are stored on the slider scale (min..max). */
 enum class P(val label: String, val min: Int, val max: Int, val section: String) {
     VIVID("Vivid strength", 0, 100, "Base"),
+    SMART_LIGHT("Bright-light protection", 0, 100, "Base"),
     AUTO_LIGHT("Auto light (photos)", 0, 100, "Base"),
     YELLOW("Yellow tone (greenish)", 0, 100, "Base"),
     OLIVE("Olive cast", 0, 100, "Base"),
@@ -27,7 +28,24 @@ enum class P(val label: String, val min: Int, val max: Int, val section: String)
     BLOOM("Bloom (soft glow)", 0, 100, "Cinematic"),
     HALATION("Halation (film red glow)", 0, 100, "Cinematic"),
     GRAIN("Film grain", 0, 100, "Cinematic"),
-    LETTERBOX("Cinema bars 2.39:1", 0, 100, "Cinematic");
+    LETTERBOX("Cinema bars 2.39:1", 0, 100, "Cinematic"),
+    // --- AI layers (photos): the subject and background are found automatically
+    SUBJ_LIGHT("Subject light", -100, 100, "Subject"),
+    SUBJ_SAT("Subject colour", -100, 100, "Subject"),
+    SUBJ_WARMTH("Subject warmth", -100, 100, "Subject"),
+    SUBJ_CLARITY("Subject clarity", 0, 100, "Subject"),
+    FACE_LIGHT("Face light", -100, 100, "Subject"),
+    FACE_WARMTH("Face warmth", -100, 100, "Subject"),
+    FACE_SMOOTH("Skin smoothing", 0, 100, "Subject"),
+    HAIR_LIGHT("Hair light", -100, 100, "Subject"),
+    CLOTH_LIGHT("Clothes light", -100, 100, "Subject"),
+    CLOTH_SAT("Clothes colour", -100, 100, "Subject"),
+    BG_LIGHT("Background light", -100, 100, "Background"),
+    BG_SAT("Background colour", -100, 100, "Background"),
+    BG_WARMTH("Background warmth", -100, 100, "Background"),
+    BG_BLUR("Background blur (DoF)", 0, 100, "Background"),
+    BG_DEPTH("Depth falloff (far = blurrier)", 0, 100, "Background"),
+    BG_NOISE("Background grain", 0, 100, "Background");
 }
 
 class Params(val v: FloatArray = FloatArray(P.values().size)) {
@@ -42,7 +60,7 @@ class Params(val v: FloatArray = FloatArray(P.values().size)) {
     companion object {
         fun of(map: Map<P, Int>): Params {
             val p = Params()
-            p[P.VIVID] = 100f; p[P.AUTO_LIGHT] = 100f
+            p[P.VIVID] = 100f; p[P.AUTO_LIGHT] = 100f; p[P.SMART_LIGHT] = 100f
             map.forEach { (k, value) -> p[k] = value.toFloat() }
             return p
         }
@@ -97,6 +115,12 @@ object Presets {
             P.BRILLIANCE to 42, P.HIGHLIGHTS to -30, P.SHADOWS to 12, P.CONTRAST to -32, P.BRIGHTNESS to 10,
             P.BLACK_POINT to 14, P.SATURATION to -13, P.VIBRANCE to 32, P.WARMTH to -27, P.TINT to 9, P.VIGNETTE to 100)),
         "Plain Vivid" to Params.of(emptyMap()),
+        "Portrait DoF" to Params.of(mapOf(
+            P.EXPOSURE to -7, P.BRILLIANCE to 54, P.HIGHLIGHTS to -86, P.SHADOWS to -100, P.CONTRAST to -19,
+            P.BRIGHTNESS to 21, P.BLACK_POINT to 3, P.SATURATION to 40, P.VIBRANCE to 19, P.WARMTH to -22,
+            P.TINT to -12, P.DEFINITION to 64, P.VIGNETTE to 97,
+            P.SUBJ_LIGHT to 8, P.SUBJ_CLARITY to 30, P.FACE_SMOOTH to 25, P.BG_LIGHT to -15, P.BG_SAT to -15,
+            P.BG_BLUR to 55, P.BG_DEPTH to 60)),
     )
 
     private const val PREFS = "vividcam_presets"

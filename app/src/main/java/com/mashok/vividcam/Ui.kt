@@ -58,7 +58,7 @@ fun Context.chip(text: String, selected: Boolean, onClick: () -> Unit) = TextVie
 }
 
 /** Tabs (Looks + sections) and the sliders of the selected tab. */
-class ControlsPanel(ctx: Context, initial: Params, private val onChange: (Params) -> Unit) : LinearLayout(ctx) {
+class ControlsPanel(ctx: Context, initial: Params, hide: Set<String> = emptySet(), private val onChange: (Params) -> Unit) : LinearLayout(ctx) {
     var params: Params = initial.copy()
         private set
     private val bars = HashMap<P, SeekBar>()
@@ -68,7 +68,7 @@ class ControlsPanel(ctx: Context, initial: Params, private val onChange: (Params
     private val tabRow = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(ctx.dp(8), 0, ctx.dp(8), 0) }
     private val sliderBox = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(ctx.dp(18), ctx.dp(4), ctx.dp(18), ctx.dp(24)) }
     private val sectionViews = LinkedHashMap<String, MutableList<View>>()
-    private val tabs = listOf("Looks") + P.values().map { it.section }.distinct()
+    private val tabs = listOf("Looks") + P.values().map { it.section }.distinct().filter { it !in hide }
     private var tab = "Looks"
 
     init {

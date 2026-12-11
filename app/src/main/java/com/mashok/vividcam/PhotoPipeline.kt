@@ -19,7 +19,11 @@ object PhotoPipeline {
     private fun lum(r: Float, g: Float, b: Float) = 0.2126f * r + 0.7152f * g + 0.0722f * b
 
     /** Per-pixel colour part. Writes result into out[0..2]. */
-    fun color(r0: Float, g0: Float, b0: Float, p: Params, gain: Float, out: FloatArray) {
+    /** bright = 0 (normal light) .. 1 (very bright scene); used by bright-light protection. */
+    fun color(r0: Float, g0: Float, b0: Float, p: Params, gain: Float, out: FloatArray, bright: Float = 0f) {
+        val smart = p.g(P.SMART_LIGHT)
+        val calm = 1f - 0.7f * bright * smart          // how much of the "lifting" sliders survive in bright light
+        fun lift(v: Float) = if (v > 0f) v * calm else v
         var r = r0 * gain; var g = g0 * gain; var b = b0 * gain
 
         // --- iPhone tone: khaki/orange -> greenish yellow, neutrals get an olive cast
@@ -36,16 +40,16 @@ object PhotoPipeline {
         }
 
         // --- Light
-        val e = 2f.pow(p.g(P.EXPOSURE)); r *= e; g *= e; b *= e
+        val e = 2f.pow(lift(p.g(P.EXPOSURE))); r *= e; g *= e; b *= e
         var L = lum(r, g, b)
-        val bri = p.g(P.BRILLIANCE)
+        val bri = lift(p.g(P.BRILLIANCE))
         val bAdd = bri * 0.22f * (1 - L) * (1 - L) * L * 4f - bri * 0.12f * cl(L - 0.6f) * 2.5f
         r += bAdd; g += bAdd; b += bAdd
         L = lum(r, g, b)
         val hlT = cl((L - 0.45f) / 0.55f)
         val hl = p.g(P.HIGHLIGHTS) * 0.35f * hlT * hlT * (1 - L + 0.3f)
         val shT = cl(1 - L / 0.5f)
-        val sh = p.g(P.SHADOWS) * 0.30f * shT * shT * (L + 0.15f)
+        val sh = lift(p.g(P.SHADOWS)) * 0.30f * shT * shT * (L + 0.15f)
         r += hl + sh; g += hl + sh; b += hl + sh
         val c = p.g(P.CONTRAST)
         if (c < 0f) {
@@ -56,7 +60,7 @@ object PhotoPipeline {
             g += c * 0.35f * (g - 0.5f) * (1 - abs(2 * cl(g) - 1)) * 2
             b += c * 0.35f * (b - 0.5f) * (1 - abs(2 * cl(b) - 1)) * 2
         }
-        val gam = 1f / (1f + 0.45f * p.g(P.BRIGHTNESS))
+        val gam = 1f / (1f + 0.45f * lift(p.g(P.BRIGHTNESS)))
         r = cl(r).pow(gam); g = cl(g).pow(gam); b = cl(b).pow(gam)
         val bp = p.g(P.BLACK_POINT) * 0.08f
         r = cl((r - bp) / (1 - bp)); g = cl((g - bp) / (1 - bp)); b = cl((b - bp) / (1 - bp))
@@ -65,7 +69,7 @@ object PhotoPipeline {
         L = lum(r, g, b)
         var cr = r - L; var cg = g - L; var cb = b - L
         val sat = max(abs(cr), max(abs(cg), abs(cb)))
-        val k = (1 + p.g(P.SATURATION)) * (1 + p.g(P.VIBRANCE) * 0.9f * cl(1 - sat * 4))
+        val k = (1 + lift(p.g(P.SATURATION)) * (1f - 0.3f * bright * smart)) * (1 + p.g(P.VIBRANCE) * 0.9f * cl(1 - sat * 4))
         r = L + cr * k; g = L + cg * k; b = L + cb * k
         val w = p.g(P.WARMTH); r *= 1 + 0.12f * w; g *= 1 + 0.02f * w; b *= 1 - 0.14f * w
         val t = p.g(P.TINT); r *= 1 + 0.04f * t; g *= 1 - 0.08f * t; b *= 1 + 0.04f * t
@@ -90,20 +94,46 @@ object PhotoPipeline {
         // --- Film fade (lifted blacks)
         val f = p.g(P.FADE) * 0.10f
         r = f + r * (1 - f); g = f + g * (1 - f); b = f + b * (1 - f)
+
+        // --- Highlight roll-off: soft shoulder instead of blown whites (stronger in bright scenes)
+        val ro = smart * (0.4f + 0.6f * bright)
+        if (ro > 0f) { r = shoulder(r, ro); g = shoulder(g, ro); b = shoulder(b, ro) }
         out[0] = r; out[1] = g; out[2] = b
+    }
+
+    fun shoulder(x: Float, amount: Float): Float {
+        if (x <= 0.8f) return x
+        val s = 0.8f + 0.2f * (1f - exp(-(x - 0.8f) / 0.2f)) / (1f - exp(-1f))   // maps 1 -> 1, softer approach
+        val soft = 0.8f + 0.2f * (1f - exp(-(x - 0.8f) / 0.2f))                // maps 1 -> ~0.93
+        return x + ((s * 0.5f + soft * 0.5f) - x) * amount
     }
 
     const val LUT_N = 33
 
-    fun buildLut(p: Params, gain: Float): FloatArray {
+    fun buildLut(p: Params, gain: Float, bright: Float): FloatArray {
         val lut = FloatArray(LUT_N * LUT_N * LUT_N * 3)
         val out = FloatArray(3); val S = (LUT_N - 1).toFloat()
         var k = 0
         for (b in 0 until LUT_N) for (g in 0 until LUT_N) for (r in 0 until LUT_N) {
-            color(r / S, g / S, b / S, p, gain, out)
+            color(r / S, g / S, b / S, p, gain, out, bright)
             lut[k++] = out[0]; lut[k++] = out[1]; lut[k++] = out[2]
         }
         return lut
+    }
+
+    /** Median luminance 0..1 */
+    fun median(px: IntArray): Float {
+        val hist = IntArray(256)
+        var i = 0
+        while (i < px.size) {
+            val c = px[i]
+            val l = (0.2126f * ((c shr 16) and 255) + 0.7152f * ((c shr 8) and 255) + 0.0722f * (c and 255)).toInt()
+            hist[min(255, l)]++
+            i += 7
+        }
+        val total = hist.sum(); var acc = 0
+        for (j in 0..255) { acc += hist[j]; if (acc >= total / 2) return j / 255f }
+        return 0.5f
     }
 
     fun autoGain(px: IntArray, amount: Float): Float {
@@ -123,14 +153,16 @@ object PhotoPipeline {
         return 1f + (gain - 1f) * amount
     }
 
-    fun process(src: Bitmap, p: Params): Bitmap {
+    fun process(src: Bitmap, p: Params, masks: Masks? = null): Bitmap {
         val w = src.width; val h = src.height; val n = w * h
         val px = IntArray(n)
         src.getPixels(px, 0, w, 0, 0, w, h)
         val gain = autoGain(px, p.g(P.AUTO_LIGHT))
         val R = FloatArray(n); val G = FloatArray(n); val B = FloatArray(n)
         // Colour part baked into a 33x33x33 table once, then looked up per pixel (fast)
-        val lut = buildLut(p, gain)
+        val med = median(px)
+        val bright = cl((med * gain - 0.45f) / 0.25f)
+        val lut = buildLut(p, gain, bright)
         val S = LUT_N - 1
         for (i in 0 until n) {
             val c = px[i]
@@ -164,6 +196,8 @@ object PhotoPipeline {
                 var d = 0f
                 if (bD != null) d += (Lf[i] - bD[i]) * def * 0.6f
                 if (bS != null) d += (Lf[i] - bS[i]) * shp * 1.2f
+                // no white halos / silver hair: limit the boost and calm it in bright areas
+                d = d.coerceIn(-0.07f, 0.05f) * (1f - 0.6f * cl((Lf[i] - 0.75f) / 0.25f))
                 R[i] += d; G[i] += d; B[i] += d
             }
         }
@@ -185,6 +219,9 @@ object PhotoPipeline {
                 }
             }
         }
+
+        // --- AI layers: subject / face / hair / clothes / background + depth of field
+        if (masks != null) Layers.apply(R, G, B, w, h, p, masks)
 
         // --- Vignette, grain, cinema bars, pack
         val vig = p.g(P.VIGNETTE); val grain = p.g(P.GRAIN)

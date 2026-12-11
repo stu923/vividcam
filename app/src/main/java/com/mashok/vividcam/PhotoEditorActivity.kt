@@ -31,6 +31,7 @@ class PhotoEditorActivity : ComponentActivity() {
     private lateinit var status: TextView
     private var panel: ControlsPanel? = null
     private lateinit var uri: Uri
+    @Volatile private var masks: Masks? = null
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,6 +64,17 @@ class PhotoEditorActivity : ComponentActivity() {
                 val p = ControlsPanel(this, Presets.start(this)) { render(it) }
                 panel = p
                 root.addView(p, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+                // find subject / face / hair / clothes / background with the on-phone AI
+                worker.execute {
+                    val m = Segmenter.run(this, bmp)
+                    masks = m
+                    main.post {
+                        toast(if (m == null) "AI layers unavailable on this photo"
+                              else if (m.isPerson) "Person found: Subject & Background tabs ready"
+                              else "Subject found: Subject & Background tabs ready")
+                        panel?.let { render(it.params) }
+                    }
+                }
             }
         }
     }
@@ -73,7 +85,7 @@ class PhotoEditorActivity : ComponentActivity() {
         val snap = p.copy()
         worker.execute {
             if (gen != generation.get()) return@execute
-            val out = PhotoPipeline.process(src, snap)
+            val out = PhotoPipeline.process(src, snap, masks)
             main.post {
                 if (gen == generation.get()) {
                     shown = out; image.setImageBitmap(out)
@@ -90,7 +102,7 @@ class PhotoEditorActivity : ComponentActivity() {
         worker.execute {
             val result = runCatching {
                 val full = loadBitmap(uri, 4096)
-                val out = PhotoPipeline.process(full, p)
+                val out = PhotoPipeline.process(full, p, masks)
                 val dest = Store.newImageUri(this, "VividCam_${Store.stamp()}.jpg", "VividCam") ?: error("no file")
                 Store.write(this, dest) { out.compress(Bitmap.CompressFormat.JPEG, 95, it) }
             }

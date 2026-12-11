@@ -55,7 +55,7 @@ class VideoEditorActivity : ComponentActivity() {
         status = overlayLabel().apply { text = "Live preview" }
         frame.addView(status)
         root.addView(frame, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.15f))
-        val p = ControlsPanel(this, current) { newParams ->
+        val p = ControlsPanel(this, current, setOf("Subject", "Background")) { newParams ->
             current = newParams.copy()
             val pl = player
             if (pl != null && !pl.isPlaying) pl.seekTo(pl.currentPosition) // redraw paused frame

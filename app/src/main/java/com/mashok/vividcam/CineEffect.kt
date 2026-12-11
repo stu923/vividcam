@@ -65,6 +65,7 @@ class CineShaderProgram(private val paramsSource: () -> Params, useHdr: Boolean)
             program.setFloatsUniform("uK", floatArrayOf(c[0], c[1], c[2], c[3]))
             program.setFloatsUniform("uM", floatArrayOf(c[4], c[5], VividModel.SAT0, VividModel.SAT_L))
             program.setFloatsUniform("uN", floatArrayOf(VividModel.VIB, VividModel.mid[0], VividModel.mid[1], VividModel.mid[2]))
+            program.setFloatsUniform("uH", floatArrayOf(p.g(P.SMART_LIGHT), 0f, 0f, 0f))
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         } catch (e: GlUtil.GlException) {
@@ -91,7 +92,7 @@ precision highp float;
 uniform sampler2D uTexSampler;
 uniform vec4 uA; uniform vec4 uB; uniform vec4 uC; uniform vec4 uD;
 uniform vec4 uE; uniform vec4 uF; uniform vec4 uG;
-uniform vec4 uK; uniform vec4 uM; uniform vec4 uN;
+uniform vec4 uK; uniform vec4 uM; uniform vec4 uN; uniform vec4 uH;
 varying vec2 vUv;
 
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -164,7 +165,11 @@ vec3 look(vec3 x) {
     x = mix(x, v, uC.w);
   }
   float f = uD.w * 0.10;
-  return f + x * (1.0 - f);
+  x = f + x * (1.0 - f);
+  // highlight roll-off (bright-light protection)
+  vec3 sh = 0.8 + 0.2 * (1.0 - exp(-(x - 0.8) / 0.2));
+  x = mix(x, mix(x, sh, step(0.8, x)), uH.x * 0.6);
+  return x;
 }
 
 void main() {
@@ -184,7 +189,8 @@ void main() {
       bs += lum(texture2D(uTexSampler, uv + dir * px * 1.5).rgb);
     }
     bd = (bd / 16.0 + l0) * 0.5; bs = (bs / 8.0 + l0) * 0.5;
-    col += (l0 - bd) * uD.y * 0.6 + (l0 - bs) * uD.x * 1.2;
+    float dd = clamp((l0 - bd) * uD.y * 0.6 + (l0 - bs) * uD.x * 1.2, -0.07, 0.05);
+    col += dd * (1.0 - 0.6 * clamp((l0 - 0.75) / 0.25, 0.0, 1.0));
   }
   // bloom + halation
   if (uE.x > 0.0 || uE.y > 0.0) {
