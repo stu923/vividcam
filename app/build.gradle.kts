@@ -9,13 +9,23 @@ android {
         applicationId = "com.mashok.vividcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 6
+        versionName = "1.6"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+    signingConfigs {
+        create("fixed") {
+            // one fixed key, so every new APK installs over the previous one
+            storeFile = file("vividcam.jks")
+            storePassword = "vividcam123"
+            keyAlias = "vividcam"
+            keyPassword = "vividcam123"
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("fixed")
         }
     }
     compileOptions {
