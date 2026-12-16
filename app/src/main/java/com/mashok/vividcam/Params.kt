@@ -5,6 +5,7 @@ import org.json.JSONObject
 
 /** Every adjustable control. Values are stored on the slider scale (min..max). */
 enum class P(val label: String, val min: Int, val max: Int, val section: String) {
+    MATCH("Copied look strength", 0, 100, "Match"),
     VIVID("Vivid strength", 0, 100, "Base"),
     SMART_LIGHT("Bright-light protection", 0, 100, "Base"),
     AUTO_LIGHT("Auto light (photos)", 0, 100, "Base"),

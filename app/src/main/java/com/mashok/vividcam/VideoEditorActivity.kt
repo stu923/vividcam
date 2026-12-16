@@ -9,6 +9,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import java.util.concurrent.Executors
 import androidx.annotation.OptIn
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -34,11 +37,54 @@ class VideoEditorActivity : ComponentActivity() {
     private lateinit var uri: Uri
     private var panel: ControlsPanel? = null
     private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private var finding = false
+    private var matchInfo: TextView? = null
+    private val pickRef = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> u?.let { copyLookFrom(it) } }
+
+    private fun redraw() {
+        val pl = player
+        if (pl != null && !pl.isPlaying) pl.seekTo(pl.currentPosition)
+    }
+
+    private fun copyLookFrom(ref: Uri) {
+        status.text = "Copying the look…"
+        worker.execute {
+            val target = ToneMatch.loadStill(this, uri)
+            val still = ToneMatch.loadStill(this, ref)
+            if (target != null && still != null) ToneMatch.set(ToneMatch.build(target, still), "reference")
+            main.post {
+                if (target == null || still == null) { toast("Could not read that file"); return@post }
+                matchInfo?.text = "Copying: your reference. Use the slider below to set how strong."
+                status.text = "Look copied"
+                val pp = panel ?: return@post
+                val np = pp.params.copy(); if (np[P.MATCH] == 0f) np[P.MATCH] = 100f
+                pp.setParams(np); redraw()
+            }
+        }
+    }
+
+    /** Runs the AI on the video once (about 12 frames per second) so DoF and layers can follow the subject. */
+    private fun findSubject() {
+        if (finding || VideoFx.masks != null || !VideoMaskBuilder.AVAILABLE) return
+        finding = true
+        status.text = "Finding the subject in the video… 0%"
+        worker.execute {
+            val m = VideoMaskBuilder.build(this, uri) { pct -> main.post { status.text = "Finding the subject in the video… $pct%" } }
+            main.post {
+                finding = false
+                VideoFx.masks = m
+                status.text = if (m == null) "Could not find a subject in this video" else "Subject found: DoF & layers active"
+                redraw()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         uri = intent.data ?: run { finish(); return }
         current = Presets.start(this)
+        VideoFx.masks = null
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.BG) }
         root.addView(topBar("Video", { finish() }, "Export") { export() })
         val view = PlayerView(this).apply { setShutterBackgroundColor(Theme.BG) }
@@ -55,10 +101,23 @@ class VideoEditorActivity : ComponentActivity() {
         status = overlayLabel().apply { text = "Live preview" }
         frame.addView(status)
         root.addView(frame, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.15f))
-        val p = ControlsPanel(this, current, setOf("Subject", "Background")) { newParams ->
+        val (matchView, info) = matchPanel(
+            onPick = { pickRef.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+            onClear = { ToneMatch.clear(); matchInfo?.text = "Cleared."; redraw() })
+        matchInfo = info
+        val dofNote = TextView(this).apply {
+            setTextColor(Theme.DIM); textSize = 12f; setPadding(dp(4), dp(10), 0, 0)
+            text = "Moving any slider here makes the AI find the subject in the video once (takes a little while), then the blur and light follow it."
+        }
+        val layerParams = setOf(P.SUBJ_LIGHT, P.SUBJ_SAT, P.SUBJ_WARMTH, P.BG_LIGHT, P.BG_SAT, P.BG_WARMTH, P.BG_BLUR, P.BG_DEPTH)
+        val videoHides = setOf(P.SUBJ_CLARITY, P.FACE_LIGHT, P.FACE_WARMTH, P.FACE_SMOOTH, P.HAIR_LIGHT, P.CLOTH_LIGHT, P.CLOTH_SAT, P.BG_NOISE, P.AUTO_LIGHT)
+        val p = ControlsPanel(this, current,
+            hide = if (VideoMaskBuilder.AVAILABLE) emptySet() else setOf("Subject", "Background"),
+            hideParams = videoHides,
+            extras = mapOf("Match" to matchView, "Background" to dofNote)) { newParams ->
+            if (layerParams.any { newParams[it] != 0f }) findSubject()
             current = newParams.copy()
-            val pl = player
-            if (pl != null && !pl.isPlaying) pl.seekTo(pl.currentPosition) // redraw paused frame
+            redraw()
         }
         panel = p
         root.addView(p, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -107,6 +166,8 @@ class VideoEditorActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        worker.shutdownNow()
+        VideoFx.masks = null
         transformer?.cancel()
         player?.release()
         player = null

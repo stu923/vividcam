@@ -58,7 +58,12 @@ fun Context.chip(text: String, selected: Boolean, onClick: () -> Unit) = TextVie
 }
 
 /** Tabs (Looks + sections) and the sliders of the selected tab. */
-class ControlsPanel(ctx: Context, initial: Params, hide: Set<String> = emptySet(), private val onChange: (Params) -> Unit) : LinearLayout(ctx) {
+class ControlsPanel(
+    ctx: Context, initial: Params, hide: Set<String> = emptySet(),
+    private val hideParams: Set<P> = emptySet(),
+    private val extras: Map<String, View> = emptyMap(),
+    private val onChange: (Params) -> Unit,
+) : LinearLayout(ctx) {
     var params: Params = initial.copy()
         private set
     private val bars = HashMap<P, SeekBar>()
@@ -78,6 +83,7 @@ class ControlsPanel(ctx: Context, initial: Params, hide: Set<String> = emptySet(
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(8) })
 
         for (p in P.values()) {
+            if (p in hideParams) continue
             val label = TextView(ctx).apply { text = p.label; setTextColor(Theme.TEXT); textSize = 14f }
             val value = TextView(ctx).apply { setTextColor(Theme.ACCENT); textSize = 14f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.END }
             val head = LinearLayout(ctx).apply {
@@ -124,6 +130,7 @@ class ControlsPanel(ctx: Context, initial: Params, hide: Set<String> = emptySet(
     private fun showTab(t: String) {
         sliderBox.removeAllViews()
         if (t == "Looks") { buildLooks(); return }
+        extras[t]?.let { v -> (v.parent as? LinearLayout)?.removeView(v); sliderBox.addView(v) }
         sectionViews[t]?.forEach { v -> (v.parent as? LinearLayout)?.removeView(v); sliderBox.addView(v) }
     }
 
@@ -225,3 +232,18 @@ fun Context.title(text: String) = TextView(this).apply {
 }
 
 fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
+
+/** "Match" tab content: pick a reference photo/video whose light & colour should be copied. */
+fun Context.matchPanel(onPick: () -> Unit, onClear: () -> Unit): Pair<View, TextView> {
+    val info = TextView(this).apply {
+        setTextColor(Theme.DIM); textSize = 12f; setPadding(dp(4), dp(10), 0, dp(4))
+        text = if (ToneMatch.label.isEmpty()) "Copy the lighting and colour grade of any photo or video (a movie still, a reference edit...)."
+               else "Copying: ${ToneMatch.label}"
+    }
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    row.addView(button("🎨 Pick reference photo / video") { onPick() }.apply { background = rounded(Theme.ACCENT, 14); setTextColor(Color.BLACK) },
+        LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(0, dp(10), dp(6), 0) })
+    row.addView(button("Clear") { onClear() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(46)).apply { setMargins(dp(6), dp(10), 0, 0) })
+    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(row); addView(info) }
+    return box to info
+}

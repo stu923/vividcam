@@ -12,6 +12,7 @@ import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import kotlin.math.max
+import java.nio.ByteBuffer
 
 /**
  * GPU version of the look for video (preview + export). Same maths as PhotoPipeline.
@@ -35,6 +36,49 @@ class CineShaderProgram(private val paramsSource: () -> Params, useHdr: Boolean)
     private var w = 1
     private var h = 1
     private var frame = 0f
+    private var maskTex = 0
+    private var matchTex = 0
+    private var lastMask: VideoMasks? = null
+    private var lastMaskIdx = -1
+    private var lastMatchVer = -1
+
+    private fun newTex(): Int {
+        val ids = IntArray(1); GLES20.glGenTextures(1, ids, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        return ids[0]
+    }
+
+    private fun upload(tex: Int, format: Int, tw: Int, th: Int, data: ByteArray) {
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, format, tw, th, 0, format, GLES20.GL_UNSIGNED_BYTE, ByteBuffer.wrap(data))
+    }
+
+    /** Uploads the subject mask for this frame and the matched-look table. Returns mask rotation code (or -1 = no mask). */
+    private fun prepareTextures(timeUs: Long): Float {
+        if (maskTex == 0) { maskTex = newTex(); upload(maskTex, GLES20.GL_LUMINANCE, 1, 1, byteArrayOf(-1)) }
+        if (matchTex == 0) { matchTex = newTex(); upload(matchTex, GLES20.GL_RGBA, 1, 1, byteArrayOf(0, 0, 0, -1)) }
+        val ver = ToneMatch.version
+        if (ver != lastMatchVer) {
+            lastMatchVer = ver
+            val b = ToneMatch.glBytes
+            if (b != null) upload(matchTex, GLES20.GL_RGBA, ToneMatch.N * ToneMatch.N, ToneMatch.N, b)
+        }
+        val m = VideoFx.masks ?: return -1f
+        val idx = m.indexAt(timeUs)
+        if (m !== lastMask || idx != lastMaskIdx) {
+            lastMask = m; lastMaskIdx = idx
+            upload(maskTex, GLES20.GL_LUMINANCE, m.w, m.h, m.frames[idx])
+        }
+        // the mask is in the stored (unrotated) orientation; rotate it if the frame we get is turned
+        val frameLandscape = w > h; val maskLandscape = m.w > m.h
+        if (frameLandscape == maskLandscape) return 0f
+        return when (m.rotation) { 90 -> 1f; 180 -> 2f; 270 -> 3f; else -> 1f }
+    }
 
     init {
         program.setBufferAttribute(
@@ -66,6 +110,13 @@ class CineShaderProgram(private val paramsSource: () -> Params, useHdr: Boolean)
             program.setFloatsUniform("uM", floatArrayOf(c[4], c[5], VividModel.SAT0, VividModel.SAT_L))
             program.setFloatsUniform("uN", floatArrayOf(VividModel.VIB, VividModel.mid[0], VividModel.mid[1], VividModel.mid[2]))
             program.setFloatsUniform("uH", floatArrayOf(p.g(P.SMART_LIGHT), 0f, 0f, 0f))
+            val rot = prepareTextures(presentationTimeUs)
+            program.setSamplerTexIdUniform("uMask", maskTex, 1)
+            program.setSamplerTexIdUniform("uMatch", matchTex, 2)
+            val matchOn = if (ToneMatch.glBytes != null) p.g(P.MATCH) else 0f
+            program.setFloatsUniform("uL", floatArrayOf(matchOn, if (rot >= 0f) 1f else 0f, kotlin.math.max(rot, 0f), p.g(P.BG_BLUR)))
+            program.setFloatsUniform("uS", floatArrayOf(p.g(P.SUBJ_LIGHT), p.g(P.SUBJ_SAT), p.g(P.SUBJ_WARMTH), p.g(P.BG_DEPTH)))
+            program.setFloatsUniform("uT", floatArrayOf(p.g(P.BG_LIGHT), p.g(P.BG_SAT), p.g(P.BG_WARMTH), 0f))
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         } catch (e: GlUtil.GlException) {
@@ -75,6 +126,7 @@ class CineShaderProgram(private val paramsSource: () -> Params, useHdr: Boolean)
 
     override fun release() {
         super.release()
+        if (maskTex != 0 || matchTex != 0) GLES20.glDeleteTextures(2, intArrayOf(maskTex, matchTex), 0)
         try { program.delete() } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
     }
 
@@ -93,9 +145,38 @@ uniform sampler2D uTexSampler;
 uniform vec4 uA; uniform vec4 uB; uniform vec4 uC; uniform vec4 uD;
 uniform vec4 uE; uniform vec4 uF; uniform vec4 uG;
 uniform vec4 uK; uniform vec4 uM; uniform vec4 uN; uniform vec4 uH;
+uniform sampler2D uMask; uniform sampler2D uMatch;
+uniform vec4 uL; uniform vec4 uS; uniform vec4 uT;
 varying vec2 vUv;
 
+vec3 lut3(vec3 c) {
+  float N = 33.0;
+  c = clamp(c, 0.0, 1.0);
+  float b = c.b * (N - 1.0); float b0 = floor(b); float b1 = min(b0 + 1.0, N - 1.0); float f = b - b0;
+  float y = (c.g * (N - 1.0) + 0.5) / N;
+  vec2 uv0 = vec2((b0 * N + c.r * (N - 1.0) + 0.5) / (N * N), y);
+  vec2 uv1 = vec2((b1 * N + c.r * (N - 1.0) + 0.5) / (N * N), y);
+  return mix(texture2D(uMatch, uv0).rgb, texture2D(uMatch, uv1).rgb, f);
+}
+vec2 maskUv(vec2 uv) {
+  float xd = uv.x; float yd = 1.0 - uv.y;
+  if (uL.z < 0.5) return vec2(xd, yd);
+  if (uL.z < 1.5) return vec2(yd, 1.0 - xd);
+  if (uL.z < 2.5) return vec2(1.0 - xd, 1.0 - yd);
+  return vec2(1.0 - yd, xd);
+}
+float subjAt(vec2 uv) { return texture2D(uMask, maskUv(clamp(uv, 0.0, 1.0))).r; }
+
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+vec3 layerTone(vec3 c, float light, float sat, float warm, float a) {
+  if (a < 0.01) return c;
+  vec3 x = c * pow(2.0, light * 0.8);
+  float L = lum(x);
+  x = L + (x - L) * (1.0 + sat);
+  x *= vec3(1.0 + 0.10 * warm, 1.0 + 0.02 * warm, 1.0 - 0.12 * warm);
+  return mix(c, x, a);
+}
 
 vec3 rgb2hsv(vec3 c) {
   float mx = max(c.r, max(c.g, c.b)); float mn = min(c.r, min(c.g, c.b)); float d = mx - mn + 1e-6;
@@ -121,6 +202,7 @@ vec3 hsv2rgb(vec3 c) {
 }
 
 vec3 look(vec3 x) {
+  if (uL.x > 0.0) x = mix(x, lut3(x), uL.x);   // copied look from a reference
   // iPhone tone
   float yel = uF.x; float olive = uF.y;
   if (yel > 0.0 || olive > 0.0) {
@@ -208,6 +290,34 @@ void main() {
     col = 1.0 - (1.0 - col) * (1.0 - sb);
     float sh = gH * uE.y * 0.5;
     col = 1.0 - (1.0 - col) * (1.0 - sh * vec3(1.0, 0.35, 0.12));
+  }
+  // subject / background layers + depth of field (uses the AI subject mask)
+  if (uL.y > 0.5) {
+    float s = subjAt(uv); float bg = 1.0 - s;
+    col = layerTone(col, uS.x, uS.y, uS.z, s);
+    col = layerTone(col, uT.x, uT.y, uT.z, bg);
+    if (uL.w > 0.0 && bg > 0.01) {
+      float near = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.785398;
+        near += subjAt(uv + vec2(cos(a) / uF.w, sin(a)) * 0.15);
+      }
+      near = clamp(near / 8.0 * 2.5, 0.0, 1.0);
+      float far = mix(0.6, 1.0 - near, uS.w);
+      float rad = uL.w * mix(0.006, 0.03, far);
+      vec3 acc = vec3(0.0); float wsum = 0.0;
+      for (int i = 0; i < 16; i++) {
+        float a = float(i) * 0.392699;
+        vec2 dir = vec2(cos(a) / uF.w, sin(a));
+        for (int j = 1; j <= 2; j++) {
+          vec2 o = uv + dir * rad * float(j) * 0.5;
+          float wb = 1.0 - subjAt(o) + 0.001;
+          acc += texture2D(uTexSampler, o).rgb * wb; wsum += wb;
+        }
+      }
+      vec3 blurred = layerTone(look(acc / wsum), uT.x, uT.y, uT.z, 1.0);
+      col = mix(col, blurred, bg);
+    }
   }
   // vignette
   vec2 d = (uv - 0.5) * 2.0;

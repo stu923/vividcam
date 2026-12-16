@@ -15,6 +15,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.exifinterface.media.ExifInterface
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -32,6 +34,24 @@ class PhotoEditorActivity : ComponentActivity() {
     private var panel: ControlsPanel? = null
     private lateinit var uri: Uri
     @Volatile private var masks: Masks? = null
+    private var matchInfo: TextView? = null
+    private val pickRef = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> u?.let { copyLookFrom(it) } }
+
+    private fun copyLookFrom(ref: Uri) {
+        val target = preview ?: return
+        status.text = "Copying the look…"
+        worker.execute {
+            val still = ToneMatch.loadStill(this, ref)
+            if (still != null) ToneMatch.set(ToneMatch.build(target, still), "reference ${Store.stamp().takeLast(4)}")
+            main.post {
+                if (still == null) { toast("Could not read that file"); return@post }
+                matchInfo?.text = "Copying: your reference. Use the slider below to set how strong."
+                val pp = panel ?: return@post
+                val np = pp.params.copy(); if (np[P.MATCH] == 0f) np[P.MATCH] = 100f
+                pp.setParams(np)
+            }
+        }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +82,12 @@ class PhotoEditorActivity : ComponentActivity() {
                 preview = bmp
                 image.setImageBitmap(bmp)
                 val lite = BuildConfig.FLAVOR == "lite"
-                val p = ControlsPanel(this, Presets.start(this), if (lite) setOf("Subject", "Background") else emptySet()) { render(it) }
+                val (matchView, info) = matchPanel(
+                    onPick = { pickRef.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                    onClear = { ToneMatch.clear(); info0()?.text = "Cleared."; panel?.let { render(it.params) } })
+                matchInfo = info
+                val p = ControlsPanel(this, Presets.start(this), if (lite) setOf("Subject", "Background") else emptySet(),
+                    extras = mapOf("Match" to matchView)) { render(it) }
                 panel = p
                 root.addView(p, lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
                 // find subject / face / hair / clothes / background with the on-phone AI
@@ -79,6 +104,8 @@ class PhotoEditorActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun info0() = matchInfo
 
     private fun render(p: Params) {
         val src = preview ?: return

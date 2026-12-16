@@ -113,9 +113,15 @@ object PhotoPipeline {
     fun buildLut(p: Params, gain: Float, bright: Float): FloatArray {
         val lut = FloatArray(LUT_N * LUT_N * LUT_N * 3)
         val out = FloatArray(3); val S = (LUT_N - 1).toFloat()
+        val match = ToneMatch.lut; val ms = p.g(P.MATCH)
         var k = 0
         for (b in 0 until LUT_N) for (g in 0 until LUT_N) for (r in 0 until LUT_N) {
-            color(r / S, g / S, b / S, p, gain, out, bright)
+            var rr = r / S; var gg = g / S; var bb = b / S
+            if (match != null && ms > 0f) {     // copied look first (same grid as ToneMatch, so exact)
+                val m = ((b * LUT_N + g) * LUT_N + r) * 3
+                rr += (match[m] - rr) * ms; gg += (match[m + 1] - gg) * ms; bb += (match[m + 2] - bb) * ms
+            }
+            color(rr, gg, bb, p, gain, out, bright)
             lut[k++] = out[0]; lut[k++] = out[1]; lut[k++] = out[2]
         }
         return lut
