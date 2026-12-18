@@ -29,9 +29,11 @@ jobs:
           name: MyDM build log ${{ github.run_number }}
           prerelease: true
           files: build.log
-      - name: Rename and verify APK
+      - name: Rename and verify APKs
         run: |
-          cp app/build/outputs/apk/release/app-release.apk MyDM.apk
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk MyDM.apk
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk MyDM-old-32bit-phones.apk
+          cp app/build/outputs/apk/release/app-x86_64-release.apk MyDM-x86_64.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           $BT/apksigner verify --verbose MyDM.apk | head -4
           $BT/aapt2 dump badging MyDM.apk | head -2
@@ -40,4 +42,32 @@ jobs:
         with:
           tag_name: mydm-${{ github.run_number }}
           name: MyDM build ${{ github.run_number }}
-          files: MyDM.apk
+          files: |
+            MyDM.apk
+            MyDM-old-32bit-phones.apk
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test the app on an Android emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TEST_URLS: "https://vimeo.com/22439234 https://www.youtube.com/watch?v=jNQXAC9IVRw https://www.dailymotion.com/video/x8m8jmy"
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash ci/emu_test.sh
+      - name: Publish test results
+        if: always()
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mydm-test-${{ github.run_number }}
+          name: MyDM emulator test ${{ github.run_number }}
+          prerelease: true
+          files: test-results.zip

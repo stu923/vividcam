@@ -91,13 +91,22 @@ object Engine {
 
     fun updateEngine() { if (ready) io.execute { updateNow() } }
 
+    private var lastRepair = 0L
+    /** A link failed: sites change, so refresh the engine (at most every 10 min) and say whether a retry makes sense. */
+    @Synchronized private fun repair(): Boolean {
+        if (System.currentTimeMillis() - lastRepair < 10 * 60 * 1000) return false
+        lastRepair = System.currentTimeMillis()
+        updateNow()
+        return true
+    }
+
     private fun size(f: JSONObject): Long {
         val a = f.optLong("filesize", 0L)
         return if (a > 0) a else f.optLong("filesize_approx", 0L)
     }
 
     /** Asks the site which qualities exist. Calls back on the main thread. */
-    fun fetchInfo(url: String, done: (VideoInfo?, String?) -> Unit) {
+    fun fetchInfo(url: String, done: (VideoInfo?, String?) -> Unit, retried: Boolean = false) {
         io.execute {
             try {
                 val req = YoutubeDLRequest(url)
@@ -126,6 +135,7 @@ object Engine {
                 val info = VideoInfo(url, j.optString("title", "video"), j.optInt("duration", 0), j.optString("extractor_key", ""), qs)
                 main.post { done(info, null) }
             } catch (e: Throwable) {
+                if (!retried && repair()) { fetchInfo(url, done, true); return@execute }
                 val msg = (e.message ?: "Unknown error").lines().lastOrNull { it.isNotBlank() } ?: "Unknown error"
                 main.post { done(null, msg) }
             }
@@ -148,7 +158,7 @@ object Engine {
         }
     }
 
-    private fun run(d: Download) {
+    private fun run(d: Download, retried: Boolean = false) {
         if (d.state == State.CANCELLED) return
         val dir = File(app.getExternalFilesDir(null) ?: app.filesDir, "tmp/${d.id}")
         try {
@@ -182,6 +192,10 @@ object Engine {
             d.progress = 100f; d.state = State.DONE
             d.status = "Saved to " + (if (h < 0) "Music/MyDM" else "Movies/MyDM")
         } catch (e: Throwable) {
+            if (d.state != State.CANCELLED && !retried && d.progress < 1f) {
+                d.status = "Failed once - refreshing the engine and retrying…"; notifyUi()
+                if (repair()) { runCatching { dir.deleteRecursively() }; run(d, true); return }
+            }
             if (d.state != State.CANCELLED) {
                 d.state = State.ERROR
                 d.status = (e.message ?: "Failed").lines().lastOrNull { it.isNotBlank() }?.take(220) ?: "Failed"
