@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
     private val card = Color.parseColor("#17171C")
     private val chipC = Color.parseColor("#26262E")
     private val accent = Color.parseColor("#4F8CFF")
-    private val text = Color.parseColor("#EDEDED")
+    private val fg = Color.parseColor("#EDEDED")
     private val dim = Color.parseColor("#8A8A94")
 
     private lateinit var input: EditText
@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
     private fun label(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         this.text = t; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
     }
-    private fun button(t: String, color: Int, textColor: Int = text, onClick: () -> Unit) = TextView(this).apply {
+    private fun button(t: String, color: Int, textColor: Int = fg, onClick: () -> Unit) = TextView(this).apply {
         this.text = t; textSize = 14f; setTextColor(textColor); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
         background = round(color); setPadding(dp(14), dp(10), dp(14), dp(10)); setOnClickListener { onClick() }
     }
@@ -52,12 +52,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(36), dp(16), dp(16)) }
-        root.addView(label("MyDM", 28f, text, true))
+        root.addView(label("MyDM", 28f, fg, true))
         engineLine = label("", 12f, dim).apply { setPadding(0, dp(2), 0, dp(14)); setOnClickListener { Engine.updateEngine() } }
         root.addView(engineLine)
 
         input = EditText(this).apply {
-            hint = "Paste a video link here"; setHintTextColor(dim); setTextColor(text); textSize = 15f
+            hint = "Paste a video link here"; setHintTextColor(dim); setTextColor(fg); textSize = 15f
             inputType = InputType.TYPE_TEXT_VARIATION_URI; maxLines = 2
             background = round(card); setPadding(dp(14), dp(14), dp(14), dp(14))
         }
@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card); setPadding(dp(14), dp(12), dp(14), dp(12)) }
-        box.addView(label(info.title, 15f, text, true).apply { maxLines = 2 })
+        box.addView(label(info.title, 15f, fg, true).apply { maxLines = 2 })
         val dur = if (info.durationSec > 0) "  -  ${info.durationSec / 60}:${String.format("%02d", info.durationSec % 60)}" else ""
         box.addView(label(info.site + dur + "  -  tap a quality to download", 12f, dim).apply { setPadding(0, dp(2), 0, dp(8)) })
         var rowV: LinearLayout? = null
@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card); setPadding(dp(14), dp(10), dp(14), dp(10)) }
             val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            titles.addView(label(d.title, 14f, text, true).apply { maxLines = 1 })
+            titles.addView(label(d.title, 14f, fg, true).apply { maxLines = 1 })
             titles.addView(label(d.quality.label + "  -  " + d.status, 12f, if (d.state == State.ERROR) Color.parseColor("#FF6B6B") else dim).apply { maxLines = 3 })
             head.addView(titles, lp(0, WRAP, 1f))
             when (d.state) {
