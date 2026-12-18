@@ -1,0 +1,43 @@
+name: Build MyDM APK
+on:
+  push:
+    branches: [downloader]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon 2>&1 | tee build.log
+      - name: Publish build log (on failure)
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mydm-log-${{ github.run_number }}
+          name: MyDM build log ${{ github.run_number }}
+          prerelease: true
+          files: build.log
+      - name: Rename and verify APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk MyDM.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --verbose MyDM.apk | head -4
+          $BT/aapt2 dump badging MyDM.apk | head -2
+      - name: Publish download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mydm-${{ github.run_number }}
+          name: MyDM build ${{ github.run_number }}
+          files: MyDM.apk
