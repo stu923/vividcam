@@ -117,8 +117,15 @@ class MainActivity : ComponentActivity() {
     private fun showResult(info: VideoInfo?, err: String?) {
         resultBox.removeAllViews()
         if (info == null) {
-            resultBox.addView(label("Could not get this video: ${err ?: "unknown error"}", 13f, Color.parseColor("#FF6B6B")))
-            resultBox.addView(label("Tip: tap the engine line at the top to update the engine, then try again.", 12f, dim))
+            val raw = err ?: "unknown error"
+            resultBox.addView(label("Could not get this video: " + Engine.friendly(raw), 13f, Color.parseColor("#FF6B6B")))
+            val host = runCatching { android.net.Uri.parse(firstUrl(input.text.toString())).host }.getOrNull()
+            if (Engine.needsSignIn(raw) && host != null) {
+                resultBox.addView(button("Sign in to $host", accent, Color.WHITE) {
+                    startActivity(Intent(this, SignInActivity::class.java).putExtra("host", host))
+                }, lp(MATCH, dp(46)).apply { topMargin = dp(8) })
+                resultBox.addView(label("Sign in once, tap Done, then tap Find video again. Your login stays on this phone.", 12f, dim).apply { setPadding(0, dp(6), 0, 0) })
+            } else resultBox.addView(label("The engine was refreshed and retried automatically. If the link opens in a browser, try again later.", 12f, dim))
             return
         }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card); setPadding(dp(14), dp(12), dp(14), dp(12)) }

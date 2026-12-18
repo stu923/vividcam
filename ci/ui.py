@@ -27,5 +27,8 @@ if cmd == "tap_lowest":      # tap the smallest "NNNp" quality button
     for t, x, y in dump():
         m = re.match(r"(\d+)p", t)
         if m and (best is None or int(m.group(1)) < best[0]): best = (int(m.group(1)), x, y, t)
+    if not best:
+        for t, x, y in dump():
+            if t.startswith("Best available"): best = (0, x, y, t)
     if not best: print("no quality buttons"); sys.exit(1)
     print("tapping", best[3]); subprocess.run(["adb", "shell", "input", "tap", str(best[1]), str(best[2])])

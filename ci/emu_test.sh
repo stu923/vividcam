@@ -22,5 +22,6 @@ for url in $TEST_URLS; do
 done
 echo "=== files" >> out/result.txt
 adb shell ls -la /sdcard/Movies/MyDM >> out/result.txt 2>&1
+adb shell "cd /sdcard/Movies/MyDM && for f in *; do echo \"$f\"; done" >> out/result.txt 2>&1
 adb logcat -d -s AndroidRuntime:E "*:F" | tail -150 > out/logcat.txt
 cd out && zip -q ../test-results.zip * ; exit 0

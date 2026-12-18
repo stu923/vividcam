@@ -100,6 +100,29 @@ object Engine {
         return true
     }
 
+    private fun cookies(req: YoutubeDLRequest) {
+        val f = Cookies.file(app)
+        if (f.exists() && f.length() > 30) req.addOption("--cookies", f.absolutePath)
+    }
+
+    /** Turns the engine's technical error into a short, plain one. */
+    fun friendly(raw: String): String {
+        val m = raw.lines().lastOrNull { it.isNotBlank() } ?: return "Unknown error"
+        val l = m.lowercase()
+        return when {
+            needsSignIn(m) -> "This site wants you to sign in before it gives the video."
+            "drm" in l -> "This video is copy-protected (DRM). No downloader can save it."
+            "unsupported url" in l -> "No video was found at this link."
+            "not found" in l || "404" in l || "unavailable" in l || "removed" in l -> "The video was not found (deleted, private, or a wrong link)."
+            "unable to download" in l || "timed out" in l || "network" in l || "resolve" in l -> "Network problem. Check your internet and try again."
+            else -> m.removePrefix("ERROR: ").take(220)
+        }
+    }
+    fun needsSignIn(raw: String): Boolean {
+        val l = raw.lowercase()
+        return "sign in" in l || "logged-in" in l || "log in" in l || "login" in l || "--cookies" in l || "private" in l && "account" in l
+    }
+
     private fun size(f: JSONObject): Long {
         val a = f.optLong("filesize", 0L)
         return if (a > 0) a else f.optLong("filesize_approx", 0L)
@@ -111,6 +134,7 @@ object Engine {
             try {
                 val req = YoutubeDLRequest(url)
                 req.addOption("-J"); req.addOption("--no-playlist"); req.addOption("--no-warnings")
+                cookies(req)
                 val out = YoutubeDL.getInstance().execute(req, null, null).out
                 val line = out.lines().lastOrNull { it.trim().startsWith("{") } ?: throw Exception("No video found at this link")
                 val j = JSONObject(line)
@@ -136,7 +160,7 @@ object Engine {
                 main.post { done(info, null) }
             } catch (e: Throwable) {
                 if (!retried && repair()) { fetchInfo(url, true, done); return@execute }
-                val msg = (e.message ?: "Unknown error").lines().lastOrNull { it.isNotBlank() } ?: "Unknown error"
+                val msg = e.message ?: "Unknown error"
                 main.post { done(null, msg) }
             }
         }
@@ -168,6 +192,7 @@ object Engine {
             req.addOption("-o", dir.absolutePath + "/%(title).100B.%(ext)s")
             req.addOption("--no-playlist"); req.addOption("--no-mtime"); req.addOption("--no-warnings")
             req.addOption("--concurrent-fragments", 4)
+            cookies(req)
             val h = d.quality.height
             if (h < 0) {
                 req.addOption("-f", "ba/b"); req.addOption("-x"); req.addOption("--audio-format", "mp3")
@@ -198,7 +223,7 @@ object Engine {
             }
             if (d.state != State.CANCELLED) {
                 d.state = State.ERROR
-                d.status = (e.message ?: "Failed").lines().lastOrNull { it.isNotBlank() }?.take(220) ?: "Failed"
+                d.status = friendly(e.message ?: "Failed")
             }
         } finally {
             runCatching { dir.deleteRecursively() }
