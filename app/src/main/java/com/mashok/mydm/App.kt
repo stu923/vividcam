@@ -106,7 +106,7 @@ object Engine {
     }
 
     /** Asks the site which qualities exist. Calls back on the main thread. */
-    fun fetchInfo(url: String, done: (VideoInfo?, String?) -> Unit, retried: Boolean = false) {
+    fun fetchInfo(url: String, retried: Boolean = false, done: (VideoInfo?, String?) -> Unit) {
         io.execute {
             try {
                 val req = YoutubeDLRequest(url)
@@ -135,7 +135,7 @@ object Engine {
                 val info = VideoInfo(url, j.optString("title", "video"), j.optInt("duration", 0), j.optString("extractor_key", ""), qs)
                 main.post { done(info, null) }
             } catch (e: Throwable) {
-                if (!retried && repair()) { fetchInfo(url, done, true); return@execute }
+                if (!retried && repair()) { fetchInfo(url, true, done); return@execute }
                 val msg = (e.message ?: "Unknown error").lines().lastOrNull { it.isNotBlank() } ?: "Unknown error"
                 main.post { done(null, msg) }
             }
