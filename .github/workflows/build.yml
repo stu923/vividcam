@@ -54,7 +54,7 @@ jobs:
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          TEST_URLS: "https://archive.org/details/BigBuckBunny_124 https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4 https://www.youtube.com/watch?v=jNQXAC9IVRw"
+          TEST_URLS: "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4 https://www.tiktok.com/@leenabhushan/video/6748451240264420610 https://www.tiktok.com/@tiktok/video/7106594312292453675"
         with:
           api-level: 30
           arch: x86_64

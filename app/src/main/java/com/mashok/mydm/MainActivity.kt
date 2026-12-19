@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var input: EditText
     private lateinit var engineLine: TextView
     private lateinit var resultBox: LinearLayout
+    private lateinit var bgBox: LinearLayout
     private lateinit var listBox: LinearLayout
     private val refresh: () -> Unit = { render() }
 
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity() {
         row.addView(button("Find video", accent, Color.WHITE) { find() }, lp(0, dp(46), 2f).apply { setMargins(dp(6), dp(10), 0, 0) })
         root.addView(row)
 
+        bgBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(bgBox, lp(MATCH, WRAP))
         resultBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(resultBox, lp(MATCH, WRAP).apply { topMargin = dp(14) })
 
@@ -81,7 +84,20 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleShare(intent) }
-    override fun onStart() { super.onStart(); Engine.addListener(refresh); render() }
+    override fun onStart() { super.onStart(); Engine.addListener(refresh); render(); backgroundRow() }
+
+    /** Phones (Samsung, Infinix...) stop apps in the background to save battery. One tap lets downloads keep running. */
+    private fun backgroundRow() {
+        bgBox.removeAllViews()
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        bgBox.addView(button("Allow background downloads", chipC, accent) {
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
+            }.onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+        }, lp(MATCH, dp(42)).apply { topMargin = dp(10) })
+        bgBox.addView(label("Tap once so the phone does not stop downloads when you leave the app or lock the screen.", 12f, dim).apply { setPadding(0, dp(4), 0, 0) })
+    }
     override fun onStop() { super.onStop(); Engine.removeListener(refresh) }
 
     private fun firstUrl(s: String?): String? = s?.let { Regex("https?://\\S+").find(it)?.value }
@@ -137,7 +153,7 @@ class MainActivity : ComponentActivity() {
             if (i % 2 == 0) { rowV = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }; box.addView(rowV) }
             val s = fmtSize(q.sizeBytes)
             val b = button(q.label + (if (s.isEmpty()) "" else "\n$s"), if (q.height >= 2160) accent else chipC) {
-                Engine.enqueue(info, q); toast("Download started"); resultBox.removeAllViews(); input.setText("")
+                Engine.enqueue(info, q); toast("Download started - you can leave the app, it keeps going"); resultBox.removeAllViews(); input.setText("")
             }
             b.textSize = 13f
             rowV!!.addView(b, lp(0, dp(54), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
@@ -149,7 +165,7 @@ class MainActivity : ComponentActivity() {
     private fun render() {
         engineLine.text = Engine.engineStatus + "  (tap to update)"
         listBox.removeAllViews()
-        if (Engine.downloads.isEmpty()) { listBox.addView(label("Nothing yet. Paste a link, or share one into MyDM from any app.", 13f, dim)); return }
+        if (Engine.downloads.isEmpty()) { listBox.addView(label("Nothing yet. Paste a link, or share one into MyDM from any app. Share to \"MyDM Quick\" to download in the background without opening the app.", 13f, dim)); return }
         for (d in Engine.downloads) {
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card); setPadding(dp(14), dp(10), dp(14), dp(10)) }
             val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
