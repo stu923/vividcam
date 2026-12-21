@@ -9,8 +9,8 @@ android {
         applicationId = "com.mashok.vividcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.8"
+        versionCode = 9
+        versionName = "1.9"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     signingConfigs {

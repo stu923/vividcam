@@ -36,13 +36,13 @@ jobs:
           files: build.log
       - name: Rename and verify APK
         run: |
-          cp app/build/outputs/apk/full/release/app-full-release.apk VividCam-Full.apk
-          cp app/build/outputs/apk/lite/release/app-lite-release.apk VividCam-Lite.apk
+          cp app/build/outputs/apk/full/release/app-full-release.apk HamzaSk-Full.apk
+          cp app/build/outputs/apk/lite/release/app-lite-release.apk HamzaSk-Lite.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          for f in VividCam-Full.apk VividCam-Lite.apk; do $BT/apksigner verify --verbose $f | head -4; $BT/aapt2 dump badging $f | head -2; done
+          for f in HamzaSk-Full.apk HamzaSk-Lite.apk; do $BT/apksigner verify --verbose $f | head -4; $BT/aapt2 dump badging $f | head -2; done
       - uses: actions/upload-artifact@v4
         with:
-          name: VividCam-apk
+          name: HamzaSk-apk
           path: VividCam-*.apk
       - name: Publish download
         uses: softprops/action-gh-release@v2
@@ -50,5 +50,5 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: VividCam build ${{ github.run_number }}
           files: |
-            VividCam-Full.apk
-            VividCam-Lite.apk
+            HamzaSk-Full.apk
+            HamzaSk-Lite.apk

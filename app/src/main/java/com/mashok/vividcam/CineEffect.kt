@@ -117,6 +117,7 @@ class CineShaderProgram(private val paramsSource: () -> Params, useHdr: Boolean)
             program.setFloatsUniform("uL", floatArrayOf(matchOn, if (rot >= 0f) 1f else 0f, kotlin.math.max(rot, 0f), p.g(P.BG_BLUR)))
             program.setFloatsUniform("uS", floatArrayOf(p.g(P.SUBJ_LIGHT), p.g(P.SUBJ_SAT), p.g(P.SUBJ_WARMTH), p.g(P.BG_DEPTH)))
             program.setFloatsUniform("uT", floatArrayOf(p.g(P.BG_LIGHT), p.g(P.BG_SAT), p.g(P.BG_WARMTH), 0f))
+            program.setFloatsUniform("uP", floatArrayOf(p.g(P.MATCH_BG_ONLY), p.g(P.LOOK_SUBJ_ONLY), 0f, 0f))
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         } catch (e: GlUtil.GlException) {
@@ -146,7 +147,7 @@ uniform vec4 uA; uniform vec4 uB; uniform vec4 uC; uniform vec4 uD;
 uniform vec4 uE; uniform vec4 uF; uniform vec4 uG;
 uniform vec4 uK; uniform vec4 uM; uniform vec4 uN; uniform vec4 uH;
 uniform sampler2D uMask; uniform sampler2D uMatch;
-uniform vec4 uL; uniform vec4 uS; uniform vec4 uT;
+uniform vec4 uL; uniform vec4 uS; uniform vec4 uT; uniform vec4 uP;
 varying vec2 vUv;
 
 vec3 lut3(vec3 c) {
@@ -201,8 +202,9 @@ vec3 hsv2rgb(vec3 c) {
   return rgb + (c.z - cc);
 }
 
-vec3 look(vec3 x) {
-  if (uL.x > 0.0) x = mix(x, lut3(x), uL.x);   // copied look from a reference
+vec3 look(vec3 x, float matchAmt, float lookAmt) {
+  if (matchAmt > 0.0) x = mix(x, lut3(x), matchAmt);   // copied look from a reference
+  vec3 base = x;
   // iPhone tone
   float yel = uF.x; float olive = uF.y;
   if (yel > 0.0 || olive > 0.0) {
@@ -251,13 +253,21 @@ vec3 look(vec3 x) {
   // highlight roll-off (bright-light protection)
   vec3 sh = 0.8 + 0.2 * (1.0 - exp(-(x - 0.8) / 0.2));
   x = mix(x, mix(x, sh, step(0.8, x)), uH.x * 0.6);
-  return x;
+  return mix(base, x, lookAmt);
 }
 
 void main() {
   vec2 uv = vUv;
   vec3 src = texture2D(uTexSampler, uv).rgb;
-  vec3 col = look(src);
+  vec3 col;
+  if ((uP.x > 0.0 || uP.y > 0.0) && uL.y > 0.5) {
+    float sMask = subjAt(uv);
+    vec3 cBg = look(src, uL.x, 1.0 - uP.y);                 // background: copied look, Vivid optional
+    vec3 cSu = look(src, uL.x * (1.0 - uP.x), 1.0);         // subject: can skip the copied look
+    col = mix(cBg, cSu, sMask);
+  } else {
+    col = look(src, uL.x, 1.0);
+  }
   vec2 px = uG.xy;
 
   // detail from the source luminance (definition + sharpness)

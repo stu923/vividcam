@@ -133,11 +133,11 @@ class VideoEditorActivity : ComponentActivity() {
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     transformer = null
-                    val dest = Store.newVideoUri(this@VideoEditorActivity, "VividCam_${Store.stamp()}.mp4", "VividCam")
+                    val dest = Store.newVideoUri(this@VideoEditorActivity, "HamzaSk_${Store.stamp()}.mp4", "Hamza Sk")
                     if (dest != null) {
                         Store.copyFile(this@VideoEditorActivity, out, dest)
-                        status.text = "Saved to Movies/VividCam"
-                        toast("Video saved to Movies/VividCam")
+                        status.text = "Saved to Movies/Hamza Sk"
+                        toast("Video saved to Movies/Hamza Sk")
                     } else status.text = "Could not save the video"
                     out.delete()
                 }

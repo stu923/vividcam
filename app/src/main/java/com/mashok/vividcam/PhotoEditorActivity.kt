@@ -131,11 +131,11 @@ class PhotoEditorActivity : ComponentActivity() {
             val result = runCatching {
                 val full = loadBitmap(uri, 4096)
                 val out = PhotoPipeline.process(full, p, masks)
-                val dest = Store.newImageUri(this, "VividCam_${Store.stamp()}.jpg", "VividCam") ?: error("no file")
+                val dest = Store.newImageUri(this, "HamzaSk_${Store.stamp()}.jpg", "Hamza Sk") ?: error("no file")
                 Store.write(this, dest) { out.compress(Bitmap.CompressFormat.JPEG, 95, it) }
             }
             main.post {
-                if (result.isSuccess) { status.text = "Saved to Pictures/VividCam"; toast("Saved to Pictures/VividCam") }
+                if (result.isSuccess) { status.text = "Saved to Pictures/Hamza Sk"; toast("Saved to Pictures/Hamza Sk") }
                 else { status.text = "Save failed"; toast("Save failed: ${result.exceptionOrNull()?.message}") }
             }
         }

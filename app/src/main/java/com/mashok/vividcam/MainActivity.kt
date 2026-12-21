@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(Theme.BG)
             setPadding(dp(20), dp(12), dp(20), dp(20))
         }
-        root.addView(title("VividCam"))
+        root.addView(title("Hamza Sk"))
         root.addView(TextView(this).apply {
             text = "iPhone Vivid look & cinematic tools"
             setTextColor(Theme.DIM); textSize = 14f; setPadding(dp(4), 0, 0, dp(24))
@@ -52,11 +52,11 @@ class MainActivity : ComponentActivity() {
             root.addView(c, lp(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(6), 0, dp(6)) })
         }
         card("📷", "Take photo", "Shoot, then edit") {
-            pendingPhoto = Store.newImageUri(this, "IMG_${Store.stamp()}.jpg", "VividCam/Originals")
+            pendingPhoto = Store.newImageUri(this, "IMG_${Store.stamp()}.jpg", "Hamza Sk/Originals")
             pendingPhoto?.let { takePhoto.launch(it) } ?: toast("Could not create photo file")
         }
         card("🎥", "Record video", "Record, then edit") {
-            pendingVideo = Store.newVideoUri(this, "VID_${Store.stamp()}.mp4", "VividCam/Originals")
+            pendingVideo = Store.newVideoUri(this, "VID_${Store.stamp()}.mp4", "Hamza Sk/Originals")
             pendingVideo?.let { takeVideo.launch(it) } ?: toast("Could not create video file")
         }
         card("🖼", "Edit a photo", "From your gallery") {
@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
         refreshMode()
         root.addView(modeRow)
         root.addView(TextView(this).apply {
-            text = "Saved to Pictures/VividCam and Movies/VividCam"
+            text = "Saved to Pictures/Hamza Sk and Movies/Hamza Sk"
             setTextColor(Theme.DIM); textSize = 12f; setPadding(dp(4), dp(20), 0, 0)
         })
         setContentView(android.widget.ScrollView(this).apply { setBackgroundColor(Theme.BG); addView(root) })

@@ -110,10 +110,14 @@ object PhotoPipeline {
 
     const val LUT_N = 33
 
-    fun buildLut(p: Params, gain: Float, bright: Float): FloatArray {
+    /**
+     * matchMul scales the copied look (1 = full, 0 = none).
+     * lookAmt blends the Vivid look + sliders in (1 = full, 0 = leave the colour as it is).
+     */
+    fun buildLut(p: Params, gain: Float, bright: Float, matchMul: Float = 1f, lookAmt: Float = 1f): FloatArray {
         val lut = FloatArray(LUT_N * LUT_N * LUT_N * 3)
         val out = FloatArray(3); val S = (LUT_N - 1).toFloat()
-        val match = ToneMatch.lut; val ms = p.g(P.MATCH)
+        val match = ToneMatch.lut; val ms = p.g(P.MATCH) * matchMul
         var k = 0
         for (b in 0 until LUT_N) for (g in 0 until LUT_N) for (r in 0 until LUT_N) {
             var rr = r / S; var gg = g / S; var bb = b / S
@@ -122,7 +126,12 @@ object PhotoPipeline {
                 rr += (match[m] - rr) * ms; gg += (match[m + 1] - gg) * ms; bb += (match[m + 2] - bb) * ms
             }
             color(rr, gg, bb, p, gain, out, bright)
-            lut[k++] = out[0]; lut[k++] = out[1]; lut[k++] = out[2]
+            if (lookAmt >= 1f) { lut[k++] = out[0]; lut[k++] = out[1]; lut[k++] = out[2] }
+            else {
+                lut[k++] = rr + (out[0] - rr) * lookAmt
+                lut[k++] = gg + (out[1] - gg) * lookAmt
+                lut[k++] = bb + (out[2] - bb) * lookAmt
+            }
         }
         return lut
     }
@@ -168,7 +177,12 @@ object PhotoPipeline {
         // Colour part baked into a 33x33x33 table once, then looked up per pixel (fast)
         val med = median(px)
         val bright = cl((med * gain - 0.45f) / 0.25f)
-        val lut = buildLut(p, gain, bright)
+        // Subject / background split: the copied look can stay off the subject, and the
+        // Vivid look can be put on the subject only. Two tables, mixed with the AI mask.
+        val mbo = p.g(P.MATCH_BG_ONLY); val lso = p.g(P.LOOK_SUBJ_ONLY)
+        val splitMask = if (masks != null && (mbo > 0f || lso > 0f)) masks.resized(w, h).subject else null
+        val lut = buildLut(p, gain, bright, 1f, 1f - lso)
+        val lut2 = if (splitMask != null) buildLut(p, gain, bright, 1f - mbo, 1f) else null
         val S = LUT_N - 1
         for (i in 0 until n) {
             val c = px[i]
@@ -182,10 +196,16 @@ object PhotoPipeline {
             val w010 = (1 - dr) * dg * (1 - db); val w110 = dr * dg * (1 - db)
             val w001 = (1 - dr) * (1 - dg) * db; val w101 = dr * (1 - dg) * db
             val w011 = (1 - dr) * dg * db; val w111 = dr * dg * db
+            val sm = splitMask?.get(i) ?: 0f
             for (ch in 0..2) {
                 val o = i000 + ch
-                val v = lut[o] * w000 + lut[o + sx] * w100 + lut[o + sy] * w010 + lut[o + sx + sy] * w110 +
+                var v = lut[o] * w000 + lut[o + sx] * w100 + lut[o + sy] * w010 + lut[o + sx + sy] * w110 +
                     lut[o + sz] * w001 + lut[o + sx + sz] * w101 + lut[o + sy + sz] * w011 + lut[o + sx + sy + sz] * w111
+                if (lut2 != null && sm > 0.002f) {
+                    val v2 = lut2[o] * w000 + lut2[o + sx] * w100 + lut2[o + sy] * w010 + lut2[o + sx + sy] * w110 +
+                        lut2[o + sz] * w001 + lut2[o + sx + sz] * w101 + lut2[o + sy + sz] * w011 + lut2[o + sx + sy + sz] * w111
+                    v += (v2 - v) * sm
+                }
                 when (ch) { 0 -> R[i] = v; 1 -> G[i] = v; else -> B[i] = v }
             }
         }
