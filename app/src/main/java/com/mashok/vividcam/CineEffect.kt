@@ -325,7 +325,7 @@ void main() {
           acc += texture2D(uTexSampler, o).rgb * wb; wsum += wb;
         }
       }
-      vec3 blurred = layerTone(look(acc / wsum), uT.x, uT.y, uT.z, 1.0);
+      vec3 blurred = layerTone(look(acc / wsum, uL.x, 1.0), uT.x, uT.y, uT.z, 1.0);
       col = mix(col, blurred, bg);
     }
   }
