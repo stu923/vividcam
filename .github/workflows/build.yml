@@ -36,10 +36,11 @@ jobs:
           files: build.log
       - name: Rename and verify APK
         run: |
-          cp app/build/outputs/apk/full/release/app-full-release.apk HamzaSk-Full.apk
-          cp app/build/outputs/apk/lite/release/app-lite-release.apk HamzaSk-Lite.apk
+          cp app/build/outputs/apk/full/release/app-full-arm64-v8a-release.apk HamzaSk-Full.apk
+          cp app/build/outputs/apk/full/release/app-full-armeabi-v7a-release.apk HamzaSk-Full-old-32bit.apk
+          cp app/build/outputs/apk/lite/release/app-lite-arm64-v8a-release.apk HamzaSk-Lite.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          for f in HamzaSk-Full.apk HamzaSk-Lite.apk; do $BT/apksigner verify --verbose $f | head -4; $BT/aapt2 dump badging $f | head -2; done
+          for f in HamzaSk-Full.apk HamzaSk-Lite.apk HamzaSk-Full-old-32bit.apk; do $BT/apksigner verify --verbose $f | head -4; $BT/aapt2 dump badging $f | head -2; done
       - uses: actions/upload-artifact@v4
         with:
           name: HamzaSk-apk
@@ -52,3 +53,4 @@ jobs:
           files: |
             HamzaSk-Full.apk
             HamzaSk-Lite.apk
+            HamzaSk-Full-old-32bit.apk

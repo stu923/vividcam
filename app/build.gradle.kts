@@ -9,9 +9,17 @@ android {
         applicationId = "com.mashok.vividcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.10"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        versionCode = 11
+        versionName = "1.11"
+    }
+    // One file per phone type instead of one fat file: the arm64 download is about half the size.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
     }
     signingConfigs {
         create("fixed") {
