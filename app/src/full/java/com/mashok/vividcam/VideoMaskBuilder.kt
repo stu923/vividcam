@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 /** Finds the subject in every few frames of a video (about 12 per second) with the on-phone AI. */
 object VideoMaskBuilder {
     const val AVAILABLE = true
-    private const val MASK_SIDE = 192
+    private const val MASK_SIDE = 288
 
     private fun segmenter(ctx: Context, model: String) = ImageSegmenter.createFromOptions(ctx,
         ImageSegmenter.ImageSegmenterOptions.builder()
@@ -44,7 +44,8 @@ object VideoMaskBuilder {
             val durMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return@runCatching null
             val rot = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             val count = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toIntOrNull()
-            val perSec = 12f
+            // more masks per second on short clips, fewer on long ones so memory stays sane
+            val perSec = if (durMs > 30000) 8f else 12f
             val samples = max(1, (durMs / 1000f * perSec).roundToInt())
             var seg: ImageSegmenter? = null
             var w = 0; var h = 0

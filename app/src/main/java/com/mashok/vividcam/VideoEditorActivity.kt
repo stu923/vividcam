@@ -105,16 +105,26 @@ class VideoEditorActivity : ComponentActivity() {
             onPick = { pickRef.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             onClear = { ToneMatch.clear(); matchInfo?.text = "Cleared."; redraw() })
         matchInfo = info
+        val matchNote = TextView(this).apply {
+            setTextColor(Theme.DIM); textSize = 12f; setPadding(dp(4), dp(10), 0, 0)
+            text = "The two subject sliders make the AI find the subject in the video once (takes a little while). Wait for it to finish, then move them again."
+        }
+        val matchBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(matchView); addView(matchNote)
+        }
         val dofNote = TextView(this).apply {
             setTextColor(Theme.DIM); textSize = 12f; setPadding(dp(4), dp(10), 0, 0)
             text = "Moving any slider here makes the AI find the subject in the video once (takes a little while), then the blur and light follow it."
         }
-        val layerParams = setOf(P.SUBJ_LIGHT, P.SUBJ_SAT, P.SUBJ_WARMTH, P.BG_LIGHT, P.BG_SAT, P.BG_WARMTH, P.BG_BLUR, P.BG_DEPTH)
-        val videoHides = setOf(P.SUBJ_CLARITY, P.FACE_LIGHT, P.FACE_WARMTH, P.FACE_SMOOTH, P.HAIR_LIGHT, P.CLOTH_LIGHT, P.CLOTH_SAT, P.BG_NOISE, P.AUTO_LIGHT)
+        val layerParams = setOf(P.SUBJ_LIGHT, P.SUBJ_SAT, P.SUBJ_WARMTH, P.BG_LIGHT, P.BG_SAT, P.BG_WARMTH, P.BG_BLUR, P.BG_DEPTH,
+            P.MATCH_BG_ONLY, P.LOOK_SUBJ_ONLY)   // the Match split needs the subject mask too
+        val videoHides = setOf(P.SUBJ_CLARITY, P.FACE_LIGHT, P.FACE_WARMTH, P.FACE_SMOOTH, P.HAIR_LIGHT, P.CLOTH_LIGHT, P.CLOTH_SAT, P.BG_NOISE, P.AUTO_LIGHT) +
+            (if (VideoMaskBuilder.AVAILABLE) emptySet() else setOf(P.MATCH_BG_ONLY, P.LOOK_SUBJ_ONLY))
         val p = ControlsPanel(this, current,
             hide = if (VideoMaskBuilder.AVAILABLE) emptySet() else setOf("Subject", "Background"),
             hideParams = videoHides,
-            extras = mapOf("Match" to matchView, "Background" to dofNote)) { newParams ->
+            extras = mapOf("Match" to matchBox, "Background" to dofNote)) { newParams ->
             if (layerParams.any { newParams[it] != 0f }) findSubject()
             current = newParams.copy()
             redraw()

@@ -9,8 +9,8 @@ android {
         applicationId = "com.mashok.vividcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.11"
+        versionCode = 12
+        versionName = "1.12"
     }
     // One file per phone type instead of one fat file: the arm64 download is about half the size.
     splits {

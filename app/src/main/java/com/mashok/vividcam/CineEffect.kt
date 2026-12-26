@@ -261,7 +261,7 @@ void main() {
   vec3 src = texture2D(uTexSampler, uv).rgb;
   vec3 col;
   if ((uP.x > 0.0 || uP.y > 0.0) && uL.y > 0.5) {
-    float sMask = subjAt(uv);
+    float sMask = smoothstep(0.30, 0.70, subjAt(uv));   // crisper edge for the look split
     vec3 cBg = look(src, uL.x, 1.0 - uP.y);                 // background: copied look, Vivid optional
     vec3 cSu = look(src, uL.x * (1.0 - uP.x), 1.0);         // subject: can skip the copied look
     col = mix(cBg, cSu, sMask);
