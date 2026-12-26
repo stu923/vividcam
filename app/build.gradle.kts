@@ -9,15 +9,16 @@ android {
         applicationId = "com.mashok.vividcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.12"
+        versionCode = 13
+        versionName = "1.13"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // One file per phone type instead of one fat file: the arm64 download is about half the size.
     splits {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
+            if (project.hasProperty("emu")) include("x86_64") else include("arm64-v8a", "armeabi-v7a")
             isUniversalApk = false
         }
     }
@@ -60,5 +61,8 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    androidTestImplementation("androidx.test:runner:1.6.1")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     add("fullImplementation", "com.google.mediapipe:tasks-vision:0.10.14")
 }

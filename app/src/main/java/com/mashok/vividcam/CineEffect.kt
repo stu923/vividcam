@@ -72,12 +72,9 @@ class CineShaderProgram(private val paramsSource: () -> Params, useHdr: Boolean)
         val idx = m.indexAt(timeUs)
         if (m !== lastMask || idx != lastMaskIdx) {
             lastMask = m; lastMaskIdx = idx
-            upload(maskTex, GLES20.GL_LUMINANCE, m.w, m.h, m.frames[idx])
+            upload(maskTex, GLES20.GL_LUMINANCE, m.w, m.h, m.mask(idx))
         }
-        // the mask is in the stored (unrotated) orientation; rotate it if the frame we get is turned
-        val frameLandscape = w > h; val maskLandscape = m.w > m.h
-        if (frameLandscape == maskLandscape) return 0f
-        return when (m.rotation) { 90 -> 1f; 180 -> 2f; 270 -> 3f; else -> 1f }
+        return 0f       // masks and frames are both upright
     }
 
     init {
@@ -167,6 +164,26 @@ vec2 maskUv(vec2 uv) {
   return vec2(1.0 - yd, xd);
 }
 float subjAt(vec2 uv) { return texture2D(uMask, maskUv(clamp(uv, 0.0, 1.0))).r; }
+
+// Snaps the mask to the real outline: near the edge, neighbours with the same colour as this pixel decide.
+float subjEdge(vec2 uv, vec3 src) {
+  float m = subjAt(uv);
+  float lo = m; float hi = m; float acc = m; float ws = 1.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398;
+    vec2 dir = vec2(cos(a), sin(a)) * uG.xy * uG.z;     // uG.z = 1/60 of the long side
+    for (int j = 1; j <= 2; j++) {
+      vec2 o = clamp(uv + dir * (j == 1 ? 0.3 : 0.7), 0.0, 1.0);
+      float mo = subjAt(o);
+      lo = min(lo, mo); hi = max(hi, mo);
+      vec3 dc = texture2D(uTexSampler, o).rgb - src;
+      float k = exp(-dot(dc, dc) * 60.0);
+      acc += mo * k; ws += k;
+    }
+  }
+  if (hi - lo < 0.1) return m;
+  return smoothstep(0.25, 0.75, acc / ws);
+}
 
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
@@ -260,11 +277,11 @@ void main() {
   vec2 uv = vUv;
   vec3 src = texture2D(uTexSampler, uv).rgb;
   vec3 col;
+  float subj = uL.y > 0.5 ? subjEdge(uv, src) : 0.0;
   if ((uP.x > 0.0 || uP.y > 0.0) && uL.y > 0.5) {
-    float sMask = smoothstep(0.30, 0.70, subjAt(uv));   // crisper edge for the look split
     vec3 cBg = look(src, uL.x, 1.0 - uP.y);                 // background: copied look, Vivid optional
     vec3 cSu = look(src, uL.x * (1.0 - uP.x), 1.0);         // subject: can skip the copied look
-    col = mix(cBg, cSu, sMask);
+    col = mix(cBg, cSu, subj);
   } else {
     col = look(src, uL.x, 1.0);
   }
@@ -303,7 +320,7 @@ void main() {
   }
   // subject / background layers + depth of field (uses the AI subject mask)
   if (uL.y > 0.5) {
-    float s = subjAt(uv); float bg = 1.0 - s;
+    float s = subj; float bg = 1.0 - s;
     col = layerTone(col, uS.x, uS.y, uS.z, s);
     col = layerTone(col, uT.x, uT.y, uT.z, bg);
     if (uL.w > 0.0 && bg > 0.01) {
@@ -325,7 +342,7 @@ void main() {
           acc += texture2D(uTexSampler, o).rgb * wb; wsum += wb;
         }
       }
-      vec3 blurred = layerTone(look(acc / wsum, uL.x, 1.0), uT.x, uT.y, uT.z, 1.0);
+      vec3 blurred = layerTone(look(acc / wsum, uL.x, 1.0 - uP.y), uT.x, uT.y, uT.z, 1.0);
       col = mix(col, blurred, bg);
     }
   }

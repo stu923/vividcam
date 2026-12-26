@@ -35,7 +35,7 @@ class VideoEditorActivity : ComponentActivity() {
     private var transformer: Transformer? = null
     private lateinit var status: TextView
     private lateinit var uri: Uri
-    private var panel: ControlsPanel? = null
+    internal var panel: ControlsPanel? = null
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private var finding = false
@@ -64,7 +64,7 @@ class VideoEditorActivity : ComponentActivity() {
         }
     }
 
-    /** Runs the AI on the video once (about 12 frames per second) so DoF and layers can follow the subject. */
+    /** Runs the AI on the video once (a mask for every frame) so DoF and layers can follow the subject. */
     private fun findSubject() {
         if (finding || VideoFx.masks != null || !VideoMaskBuilder.AVAILABLE) return
         finding = true
@@ -74,7 +74,7 @@ class VideoEditorActivity : ComponentActivity() {
             main.post {
                 finding = false
                 VideoFx.masks = m
-                status.text = if (m == null) "Could not find a subject in this video" else "Subject found: DoF & layers active"
+                status.text = if (m == null) "Could not find a subject in this video" else "Subject found"
                 redraw()
             }
         }
@@ -93,6 +93,15 @@ class VideoEditorActivity : ComponentActivity() {
         exo.setVideoEffects(listOf<Effect>(CineEffect { current }))
         exo.setMediaItem(MediaItem.fromUri(uri))
         exo.repeatMode = Player.REPEAT_MODE_ALL
+        VideoFx.periodUs = 0L
+        exo.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                if (!timeline.isEmpty) {
+                    val d = timeline.getPeriod(0, androidx.media3.common.Timeline.Period()).durationUs
+                    if (d != androidx.media3.common.C.TIME_UNSET) VideoFx.periodUs = d
+                }
+            }
+        })
         exo.prepare()
         exo.play()
         view.player = exo
@@ -107,7 +116,7 @@ class VideoEditorActivity : ComponentActivity() {
         matchInfo = info
         val matchNote = TextView(this).apply {
             setTextColor(Theme.DIM); textSize = 12f; setPadding(dp(4), dp(10), 0, 0)
-            text = "The two subject sliders make the AI find the subject in the video once (takes a little while). Wait for it to finish, then move them again."
+            text = "The two subject sliders make the AI find the subject in the video once (takes a little while). The split appears by itself when it is done."
         }
         val matchBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
