@@ -33,7 +33,19 @@ class SplitTest {
     private val dir get() = ctx.filesDir
     private val video by lazy { File(dir, "in.mp4").also { f -> inst.context.assets.open("pan.mp4").use { i -> f.outputStream().use { i.copyTo(it) } } } }
 
+    /** Reads the frame number printed in the picture the app decoded, and returns the true outline for that frame. */
+    private fun fakeAi() {
+        val full = inst.context.assets.open("person.png").use { android.graphics.BitmapFactory.decodeStream(it) }
+        VideoMaskBuilder.testAi = { b ->
+            var n = 0
+            for (k in 0 until 9) if ((b.getPixel(((k + 0.5f) * b.width / 9).toInt(), (14f * b.height / 640).toInt()) shr 16 and 255) > 130) n = n or (1 shl k)
+            val x = Math.round(140 + 140 * Math.sin(2 * Math.PI * n / 90)).toInt()
+            ByteArray(b.width * b.height) { i -> full.getPixel(((i % b.width + 0.5f) * 360 / b.width).toInt() + x, ((i / b.width + 0.5f) * 640 / b.height).toInt()).toByte() }
+        }
+    }
+
     private fun params(): Params {
+        fakeAi()
         val n = ToneMatch.N; val lut = FloatArray(n * n * n * 3); var k = 0
         for (b in 0 until n) for (g in 0 until n) for (r in 0 until n) { lut[k++] = r / (n - 1f); lut[k++] = g / (n - 1f); lut[k++] = 1f }
         ToneMatch.set(lut, "test")

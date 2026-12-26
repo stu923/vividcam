@@ -30,6 +30,8 @@ object VideoMaskBuilder {
     const val AVAILABLE = true
     private const val SIDE = 288
     private const val TAG = "VideoMask"
+    /** Replaces the AI in emulator tests (emulators cannot run it). */
+    internal var testAi: ((Bitmap) -> ByteArray)? = null
 
     private class Frame(val pts: Long, val luma: ByteArray)
 
@@ -49,6 +51,7 @@ object VideoMaskBuilder {
         }
 
         fun mask(bmp: Bitmap): ByteArray {
+            testAi?.let { return it(bmp) }
             var s = seg
             var r: FloatArray? = null
             if (s == null) {        // people -> person model, otherwise the general object model
