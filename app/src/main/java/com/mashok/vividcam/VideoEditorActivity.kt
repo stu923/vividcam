@@ -31,7 +31,7 @@ import java.io.File
 @OptIn(UnstableApi::class)
 class VideoEditorActivity : ComponentActivity() {
     @Volatile private var current: Params = Params()
-    private var player: ExoPlayer? = null
+    internal var player: ExoPlayer? = null
     private var transformer: Transformer? = null
     private lateinit var status: TextView
     private lateinit var uri: Uri

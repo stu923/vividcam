@@ -80,13 +80,20 @@ class SplitTest {
         val end = SystemClock.elapsedRealtime() + 300_000
         while (VideoFx.masks == null && SystemClock.elapsedRealtime() < end) Thread.sleep(200)
         assertNotNull(VideoFx.masks)
-        Thread.sleep(9000)      // let it loop at least once
+        val log = StringBuilder("period ${VideoFx.periodUs}\n")
+        fun state(tag: String) = inst.runOnMainSync {
+            val pl = a.player!!; val r = VideoFx.lastTimeUs; val m = VideoFx.masks!!
+            log.append("$tag pos ${pl.currentPosition} playing ${pl.isPlaying} state ${pl.playbackState} err ${pl.playerError} raw $r mask ${m.ptsAt(m.indexAt(r))} dropped ${pl.videoDecoderCounters?.droppedBufferCount} drawn ${pl.videoDecoderCounters?.renderedOutputBufferCount}\n")
+        }
+        for (i in 0 until 40) { state("play"); Thread.sleep(500) }
+        inst.runOnMainSync { a.player!!.pause() }
         for (i in 0 until 14) {
+            inst.runOnMainSync { a.player!!.seekTo(200L + i * 470L) }
+            Thread.sleep(2500); state("seek$i")
             val b = inst.uiAutomation.takeScreenshot()
             File(dir, "live_%02d.png".format(i)).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            Thread.sleep(430)
         }
-        File(dir, "live.txt").writeText("period ${VideoFx.periodUs}")
+        File(dir, "live.txt").writeText(log.toString())
         inst.runOnMainSync { a.finish() }
     }
 }

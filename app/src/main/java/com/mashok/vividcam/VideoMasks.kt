@@ -52,4 +52,6 @@ object VideoFx {
     @Volatile var masks: VideoMasks? = null
     /** Exact length of one preview loop, from the player. */
     @Volatile var periodUs = 0L
+    /** Raw time of the last drawn frame (for tests). */
+    @Volatile var lastTimeUs = 0L
 }

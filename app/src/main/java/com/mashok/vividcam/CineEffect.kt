@@ -70,6 +70,7 @@ class CineShaderProgram(private val paramsSource: () -> Params, useHdr: Boolean)
         }
         val m = VideoFx.masks ?: return -1f
         val idx = m.indexAt(timeUs)
+        VideoFx.lastTimeUs = timeUs
         if (m !== lastMask || idx != lastMaskIdx) {
             lastMask = m; lastMaskIdx = idx
             upload(maskTex, GLES20.GL_LUMINANCE, m.w, m.h, m.mask(idx))
@@ -168,20 +169,23 @@ float subjAt(vec2 uv) { return texture2D(uMask, maskUv(clamp(uv, 0.0, 1.0))).r; 
 // Snaps the mask to the real outline: near the edge, neighbours with the same colour as this pixel decide.
 float subjEdge(vec2 uv, vec3 src) {
   float m = subjAt(uv);
-  float lo = m; float hi = m; float acc = m; float ws = 1.0;
+  // away from the outline (most of the picture) nothing to do: keeps the preview fast
+  vec2 r = uG.xy * uG.z * 0.8;
+  float a0 = subjAt(uv + r); float a1 = subjAt(uv - r); float a2 = subjAt(uv + vec2(r.x, -r.y)); float a3 = subjAt(uv + vec2(-r.x, r.y));
+  float lo = min(min(m, min(a0, a1)), min(a2, a3)); float hi = max(max(m, max(a0, a1)), max(a2, a3));
+  if (hi - lo < 0.1) return m;
+  float acc = m; float ws = 1.0;
   for (int i = 0; i < 8; i++) {
     float a = float(i) * 0.785398;
     vec2 dir = vec2(cos(a), sin(a)) * uG.xy * uG.z;     // uG.z = 1/60 of the long side
     for (int j = 1; j <= 2; j++) {
       vec2 o = clamp(uv + dir * (j == 1 ? 0.3 : 0.7), 0.0, 1.0);
       float mo = subjAt(o);
-      lo = min(lo, mo); hi = max(hi, mo);
       vec3 dc = texture2D(uTexSampler, o).rgb - src;
       float k = exp(-dot(dc, dc) * 60.0);
       acc += mo * k; ws += k;
     }
   }
-  if (hi - lo < 0.1) return m;
   return smoothstep(0.25, 0.75, acc / ws);
 }
 
@@ -279,9 +283,10 @@ void main() {
   vec3 col;
   float subj = uL.y > 0.5 ? subjEdge(uv, src) : 0.0;
   if ((uP.x > 0.0 || uP.y > 0.0) && uL.y > 0.5) {
-    vec3 cBg = look(src, uL.x, 1.0 - uP.y);                 // background: copied look, Vivid optional
-    vec3 cSu = look(src, uL.x * (1.0 - uP.x), 1.0);         // subject: can skip the copied look
-    col = mix(cBg, cSu, subj);
+    // background: copied look, Vivid optional. Subject: can skip the copied look. Both only where they meet.
+    if (subj < 0.004) col = look(src, uL.x, 1.0 - uP.y);
+    else if (subj > 0.996) col = look(src, uL.x * (1.0 - uP.x), 1.0);
+    else col = mix(look(src, uL.x, 1.0 - uP.y), look(src, uL.x * (1.0 - uP.x), 1.0), subj);
   } else {
     col = look(src, uL.x, 1.0);
   }
