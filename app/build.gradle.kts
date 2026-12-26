@@ -18,7 +18,7 @@ android {
         abi {
             isEnable = true
             reset()
-            if (project.hasProperty("emu")) include("x86_64") else include("arm64-v8a", "armeabi-v7a")
+            include("arm64-v8a", "armeabi-v7a")
             isUniversalApk = false
         }
     }

@@ -68,14 +68,14 @@ jobs:
           curl -fL -o app/src/full/assets/selfie_multiclass.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
           curl -fL -o app/src/full/assets/deeplab_v3.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite
           set -o pipefail
-          gradle assembleFullDebug assembleFullDebugAndroidTest -Pemu --no-daemon 2>&1 | tee out/build.log
+          gradle assembleFullDebug assembleFullDebugAndroidTest --no-daemon 2>&1 | tee out/build.log
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86_64
-          target: default
+          target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash ci/emu_test.sh
