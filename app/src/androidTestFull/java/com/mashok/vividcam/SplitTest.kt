@@ -85,7 +85,9 @@ class SplitTest {
             val pl = a.player!!; val r = VideoFx.lastTimeUs; val m = VideoFx.masks!!
             log.append("$tag pos ${pl.currentPosition} playing ${pl.isPlaying} state ${pl.playbackState} err ${pl.playerError} raw $r mask ${m.ptsAt(m.indexAt(r))} dropped ${pl.videoDecoderCounters?.droppedBufferCount} drawn ${pl.videoDecoderCounters?.renderedOutputBufferCount}\n")
         }
-        for (i in 0 until 40) { state("play"); Thread.sleep(500) }
+        for (i in 0 until 60) { state("play"); Thread.sleep(500) }
+        // force the failure the library produced on a slow device, and check that the preview comes back
+        inst.runOnMainSync { a.player!!.stop(); a.player!!.prepare() }
         inst.runOnMainSync { a.player!!.pause() }
         for (i in 0 until 14) {
             inst.runOnMainSync { a.player!!.seekTo(200L + i * 470L) }

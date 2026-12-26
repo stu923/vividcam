@@ -95,6 +95,17 @@ class VideoEditorActivity : ComponentActivity() {
         exo.repeatMode = Player.REPEAT_MODE_ALL
         VideoFx.periodUs = 0L
         exo.addListener(object : Player.Listener {
+            private var lastError = 0L; private var errors = 0
+            // The player library can fail when a slow phone falls behind; carry on from the same place.
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                errors = if (now - lastError > 5000) 1 else errors + 1
+                lastError = now
+                if (errors > 3) { status.text = "Preview stopped: ${error.errorCodeName}"; return }
+                if (exo.duration > 0 && exo.currentPosition > exo.duration - 200) exo.seekTo(0)
+                exo.prepare()
+            }
+
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 if (!timeline.isEmpty) {
                     val d = timeline.getPeriod(0, androidx.media3.common.Timeline.Period()).durationUs
